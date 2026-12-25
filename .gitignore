@@ -1,0 +1,62 @@
+# Environment and secrets
+.env
+.env.*
+!.env.template
+*.pem
+*.key
+secrets/
+credentials/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.coverage
+htmlcov/
+
+# Node / web
+node_modules/
+dist/
+build/
+.next/
+.vite/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+*.iml
+
+# IDE and operating system
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local databases, uploads and exports
+*.sqlite
+*.sqlite3
+*.db
+uploads/
+media/
+exports/
+*.dump
+*.sql.gz
+
+# Test and generated artifacts
+*.log
+tmp/
+temp/
