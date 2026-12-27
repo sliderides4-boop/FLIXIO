@@ -1,0 +1,116 @@
+"""Closed-preview API. Supabase Auth and RLS are the authority; no service key."""
+from dataclasses import dataclass
+import os
+from typing import Literal
+from uuid import UUID
+from urllib.parse import urlparse
+
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+@dataclass(frozen=True)
+class Settings:
+    url: str
+    key: str
+
+def settings() -> Settings:
+    url = os.getenv("FLIXIO_SUPABASE_URL", "").rstrip("/")
+    key = os.getenv("FLIXIO_SUPABASE_PUBLISHABLE_KEY", "")
+    parsed = urlparse(url)
+    # This staging adapter only accepts an official hosted project URL.
+    if (parsed.scheme != "https" or not parsed.hostname or
+        not parsed.hostname.endswith(".supabase.co") or parsed.path or
+        parsed.username or parsed.password or parsed.query or parsed.fragment or
+        not key.startswith("sb_publishable_")):
+        raise HTTPException(503, "Dedicated FLIXIO Supabase staging is not configured")
+    return Settings(url, key)
+
+def client():
+    return httpx.Client(timeout=12.0, follow_redirects=False, trust_env=False)
+
+bearer = HTTPBearer(auto_error=False)
+app = FastAPI(title="FLIXIO Closed Preview API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url=None)
+
+class PostIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: str = Field(min_length=1, max_length=2000)
+    topic: Literal["Travel", "Music", "Culture", "Design", "Technology"]
+
+    @field_validator("body")
+    @classmethod
+    def non_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Post must contain text")
+        return value
+
+@dataclass(frozen=True)
+class PreviewUser:
+    id: str
+    token: str
+    config: Settings
+
+def headers(config, token):
+    return {"apikey": config.key, "Authorization": f"Bearer {token}"}
+
+def request(config, token, method, path, **kwargs):
+    try:
+        with client() as c:
+            response = c.request(method, config.url + path, headers={**headers(config, token), **kwargs.pop("headers", {})}, **kwargs)
+    except httpx.HTTPError:
+        raise HTTPException(503, "Preview service temporarily unavailable") from None
+    if response.status_code == 401:
+        raise HTTPException(401, "Sign-in required")
+    if response.status_code in (403, 404):
+        raise HTTPException(403, "Access denied")
+    if response.status_code >= 400:
+        raise HTTPException(502, "Preview service rejected request")
+    if response.status_code >= 300:
+        raise HTTPException(502, "Unexpected preview service response")
+    return response
+
+def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    if not credentials or len(credentials.credentials) > 8192:
+        raise HTTPException(401, "Sign-in required")
+    config = settings()
+    token = credentials.credentials
+    profile = request(config, token, "GET", "/auth/v1/user").json()
+    if not profile.get("email_confirmed_at"):
+        raise HTTPException(403, "Verified email required")
+    try:
+        uid = str(UUID(profile["id"]))
+    except (KeyError, ValueError, TypeError):
+        raise HTTPException(401, "Invalid identity") from None
+    members = request(config, token, "GET", "/rest/v1/flixio_preview_members", params={"select":"user_id","user_id":f"eq.{uid}","limit":"1"}).json()
+    if not members:
+        raise HTTPException(403, "Closed preview access required")
+    return PreviewUser(uid, token, config)
+
+@app.get("/api/health")
+def health():
+    try:
+        settings()
+        configured = True
+    except HTTPException:
+        configured = False
+    return {"status":"ok","environment":"closed-preview","supabase_configured":configured}
+
+@app.get("/api/posts")
+def posts(limit: int = Query(30, ge=1, le=50), offset: int = Query(0, ge=0, le=1000), user: PreviewUser = Depends(current_user)):
+    return request(user.config, user.token, "GET", "/rest/v1/flixio_posts", params={"select":"id,author_id,body,topic,created_at,status","order":"created_at.desc,id.desc","limit":str(limit),"offset":str(offset)}).json()
+
+@app.post("/api/posts", status_code=201)
+def create_post(post: PostIn, user: PreviewUser = Depends(current_user)):
+    # No caller-supplied owner or moderation status. RLS also independently checks it.
+    result = request(user.config, user.token, "POST", "/rest/v1/flixio_posts", json={"author_id":user.id, **post.model_dump()}, headers={"Prefer":"return=representation"}).json()
+    if not isinstance(result, list) or len(result) != 1:
+        raise HTTPException(502, "Unexpected preview service response")
+    return result[0]
+
+@app.delete("/api/posts/{post_id}", status_code=204)
+def delete_post(post_id: UUID, user: PreviewUser = Depends(current_user)):
+    response = request(user.config, user.token, "DELETE", "/rest/v1/flixio_posts", params={"id":f"eq.{post_id}","author_id":f"eq.{user.id}"}, headers={"Prefer":"return=representation"})
+    if not response.json():
+        raise HTTPException(404, "Post not found")

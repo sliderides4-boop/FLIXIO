@@ -9,7 +9,7 @@ A social networking product being restarted from a clean foundation.
 
 ## Current status
 
-This repository was empty when inspected on 2026-12-25. The restart begins with product and engineering documentation; no application code or production deployment is claimed.
+This repository was empty when inspected on 2026-12-25. The initial foundation was documentation only. Milestone 02 introduces the working local design preview and closed-preview API foundation described below; no production deployment is claimed.
 
 ## Product strategy
 
@@ -72,7 +72,7 @@ infrastructure/
 
 ## First milestone
 
-Complete repository reconnaissance and approve the product/security baseline before introducing application code. See [Milestone 01](docs/delivery/MILESTONE_01.md).
+Repository reconnaissance is documented in [Milestone 01](docs/delivery/MILESTONE_01.md). The new implementation and acceptance gates are in [Milestone 02](docs/delivery/MILESTONE_02.md).
 
 ## Status reporting
 
@@ -83,3 +83,27 @@ Each checkpoint must report:
 - Next milestone and acceptance criteria
 
 A feature is not complete because its screen renders. It must work end-to-end and pass its tests.
+
+## Working design preview (Milestone 02)
+
+This branch includes an interactive, mobile-first FLIXIO **local design preview** plus a closed-preview Python API foundation. It is not a production social network. No real account, messaging, payouts or shared community data are connected.
+
+### Run the web preview
+
+Install Node.js 24 and use these commands (Windows PowerShell or Linux):
+
+```sh
+cd apps/web
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Use `npm run build` and `npm run preview` for a production-bundle preview. Try creating a post, following a creator, saving a post, editing your demo profile, switching themes and reporting/hiding content. Local data can be reset under Settings.
+
+### Backend and verification
+
+The separate FastAPI adapter is intentionally closed by default. Install Python 3.12 dependencies with `python -m pip install -r backend/requirements.txt`; from `backend`, run `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. Only `/api/health` is reachable without an approved identity. Do not use unrelated projects or a Supabase secret key. The dedicated staging migration is in `supabase/migrations`.
+
+Tests: `npm test` in `apps/web` runs PostgreSQL RLS checks; `python -m unittest discover -s tests -v` in `backend` runs API checks. The browser regression uses Playwright Python against a running preview (`python apps/web/tests/browser.py` from the root, default port 4176). Install Playwright and Chromium first. CI performs these checks on a clean environment.
+
+See [Milestone 02](docs/delivery/MILESTONE_02.md) for scope, known gaps and the next acceptance gates.
