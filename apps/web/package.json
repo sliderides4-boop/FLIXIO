@@ -11,6 +11,8 @@
   "keywords": [],
   "type": "module",
   "dependencies": {
+    "@fontsource-variable/dm-sans": "6.0.0",
+    "@fontsource-variable/outfit": "6.0.0",
     "@supabase/supabase-js": "2.121.0",
     "lucide-react": "1.96.0",
     "react": "19.3.1",
