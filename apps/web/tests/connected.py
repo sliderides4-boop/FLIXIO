@@ -1,5 +1,6 @@
 """Closed-preview UI regression: mock Auth/Data API; no real credentials or users."""
 import os,json,time,base64
+from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 BASE=os.environ.get("FLIXIO_TEST_URL","http://127.0.0.1:4176")
 UID="00000000-0000-4000-8000-000000000001"
@@ -44,6 +45,12 @@ with sync_playwright() as p:
     page.route("**/api/posts/"+PID,delete)
     page.goto(BASE)
     expect(page.get_by_role("heading",name="Your world. In focus.")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if os.getenv("FLIXIO_SCREENSHOT_DIR"):
+        page.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-welcome-mobile.png"),full_page=True)
+        page.set_viewport_size({"width":1440,"height":900})
+        page.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-welcome-desktop.png"),full_page=True)
+        page.set_viewport_size({"width":390,"height":844})
     page.get_by_label("Email",exact=True).fill("tester@example.invalid")
     page.get_by_label("Password",exact=True).fill("dummy12345")
     page.get_by_role("button",name="Sign in",exact=True).click()
