@@ -60,3 +60,6 @@ exports/
 *.log
 tmp/
 temp/
+
+# Local Supabase CLI cache
+supabase/.temp/
