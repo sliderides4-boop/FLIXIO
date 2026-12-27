@@ -1,12 +1,14 @@
 """Closed-preview API. Supabase Auth and RLS are the authority; no service key."""
 from dataclasses import dataclass
 import os
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -61,7 +63,7 @@ def request(config, token, method, path, **kwargs):
             response = c.request(method, config.url + path, headers={**headers(config, token), **kwargs.pop("headers", {})}, **kwargs)
     except httpx.HTTPError:
         raise HTTPException(503, "Preview service temporarily unavailable") from None
-    if response.status_code == 401:
+    if response.status_code == 401 or (path == "/auth/v1/user" and response.status_code == 403):
         raise HTTPException(401, "Sign-in required")
     if response.status_code in (403, 404):
         raise HTTPException(403, "Access denied")
@@ -87,6 +89,21 @@ def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bear
     if not members:
         raise HTTPException(403, "Closed preview access required")
     return PreviewUser(uid, token, config)
+
+@app.middleware("http")
+async def private_api_responses(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Vary"] = "Authorization"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+@app.get("/api/public-config")
+def public_config():
+    config = settings()
+    # Both values are public-client configuration, never service-role credentials.
+    return {"supabase_url":config.url,"publishable_key":config.key,"closed_preview":True}
 
 @app.get("/api/health")
 def health():
@@ -114,3 +131,9 @@ def delete_post(post_id: UUID, user: PreviewUser = Depends(current_user)):
     response = request(user.config, user.token, "DELETE", "/rest/v1/flixio_posts", params={"id":f"eq.{post_id}","author_id":f"eq.{user.id}"}, headers={"Prefer":"return=representation"})
     if not response.json():
         raise HTTPException(404, "Post not found")
+
+
+# A deployment can serve the built React web bundle from the same origin.
+web_dist = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
+if web_dist.is_dir():
+    app.mount("/", StaticFiles(directory=web_dist, html=True), name="web")

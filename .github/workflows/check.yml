@@ -37,6 +37,7 @@ jobs:
           trap 'kill "$SERVER" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:4176/ >/dev/null && break; sleep 1; done
           python tests/browser.py
+          python tests/connected.py
       - uses: actions/upload-artifact@v4
         with:
           name: flixio-web-design-preview
