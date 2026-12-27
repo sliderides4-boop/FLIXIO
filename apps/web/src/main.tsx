@@ -5,6 +5,7 @@ import type {LucideIcon} from 'lucide-react'
 import {people,initialState,loadState,storageKey,toggle,topics} from './data'
 import type {Person,Post,State} from './data'
 import './style.css'
+import { ConnectedWorkspace } from './connected'
 type Page='Home'|'Explore'|'Messages'|'Notifications'|'Saved'|'Profile'|'Creator studio'|'Settings'
 const nav:{name:Page;icon:LucideIcon}[]=[{name:'Home',icon:Home},{name:'Explore',icon:Compass},{name:'Messages',icon:MessageCircle},{name:'Notifications',icon:Bell},{name:'Saved',icon:Bookmark},{name:'Profile',icon:UserRound},{name:'Creator studio',icon:ChartNoAxesCombined},{name:'Settings',icon:Settings}]
 function Avatar({person,size='normal'}:{person:Person;size?:string}){return <span aria-hidden="true" className={'avatar '+person.color+' '+size}>{person.initials}</span>}
@@ -62,4 +63,4 @@ function App(){
  <dialog ref={modalRef} onCancel={()=>{setEdit(false);setReport(null);setReset(false)}}><button className="icon-button dialog-close" aria-label="Close dialog" onClick={()=>{setEdit(false);setReport(null);setReset(false)}}><X/></button>{report&&<><h2>Report post</h2><p>Reports in this demo are stored on this device only.</p><label>Reason<select value={reason} onChange={e=>setReason(e.target.value)}>{['Spam or misleading content','Harassment','Harmful content','Other'].map(x=><option key={x}>{x}</option>)}</select></label><button className="primary" onClick={submitReport}>Save report & hide post</button></>}{edit&&<form onSubmit={e=>{e.preventDefault();if(!name.trim())return;setState(s=>({...s,profile:{...s.profile,name:name.trim(),bio:bio.trim(),initials:name.trim().split(/\s+/).slice(0,2).map(n=>n[0].toUpperCase()).join('')}}));setEdit(false);setNotice('Profile updated')}}><h2>Edit your profile</h2><label>Name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={50}/></label><label>Bio<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={160}/></label><button className="primary" disabled={!name.trim()}>Save changes</button></form>}{reset&&<><h2>Reset this demo?</h2><p>Your local posts, reports, edits and saved items will be removed.</p><button className="primary" onClick={()=>{setState(structuredClone(initialState));setReset(false);setNotice('Preview reset')}}>Reset local data</button><button className="outline" onClick={()=>setReset(false)}>Cancel</button></>}</dialog>
  </div>
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>)
+createRoot(document.getElementById('root')!).render(<React.StrictMode><ConnectedWorkspace demo={<App/>}/></React.StrictMode>)

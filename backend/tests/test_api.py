@@ -45,6 +45,14 @@ class ApiTests(unittest.TestCase):
             self.assertFalse(self.api.get("/api/health").json()["supabase_configured"])
             self.assertEqual(self.api.get("/api/posts",headers=self.auth).status_code,503)
 
+    def test_public_config_exposes_no_privileged_key(self):
+        r=self.api.get("/api/public-config")
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(r.json(),{"supabase_url":"https://test.supabase.co","publishable_key":"sb_publishable_dummy","closed_preview":True})
+        self.assertEqual(r.headers["cache-control"],"no-store")
+        with patch.dict("os.environ",{"FLIXIO_SUPABASE_PUBLISHABLE_KEY":"sb_secret_dummy"}):
+            self.assertEqual(self.api.get("/api/public-config").status_code,503)
+
     def test_missing_token(self):
         self.assertEqual(self.api.get("/api/posts").status_code,401)
 

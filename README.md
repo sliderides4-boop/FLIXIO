@@ -107,3 +107,22 @@ The separate FastAPI adapter is intentionally closed by default. Install Python 
 Tests: `npm test` in `apps/web` runs PostgreSQL RLS checks; `python -m unittest discover -s tests -v` in `backend` runs API checks. The browser regression uses Playwright Python against a running preview (`python apps/web/tests/browser.py` from the root, default port 4176). Install Playwright and Chromium first. CI performs these checks on a clean environment.
 
 See [Milestone 02](docs/delivery/MILESTONE_02.md) for scope, known gaps and the next acceptance gates.
+
+## Connected staging workspace
+
+The connected mode uses Supabase Auth and the Python API, not local demo data. Build the web bundle, then run the combined local server:
+
+```sh
+cd apps/web
+npm ci
+npm run build
+cd ../../backend
+python -m pip install -r requirements.txt
+python run_local.py
+```
+
+Copy `.env.template` to the ignored `.env` and set the dedicated project URL and its **publishable** key (never a secret/service-role key). The local server reads those two values. On a host, set the same environment variables in its secret/environment settings. Open http://127.0.0.1:8000. Without configuration the design preview remains local-only; configured mode shows a separate sign-in screen.
+
+No customer or staff data from other projects is used. Before hosting externally, an operator must disable public signups in Supabase Auth, create or invite consenting test users and permit verified users in `flixio_preview_members`. Only approved preview members can access the feed. The API enforces ownership, and posts remain pending until moderated. Live photos, social graph, messaging, video and payments are not enabled. Keep public launch disabled.
+
+The dedicated hosted project was initialized using the provider's tracked migration versions; the migration filenames now match the recorded versions. Do not replay already applied migrations or force-repair history. See [Staging integration notes](docs/delivery/MILESTONE_03.md).
