@@ -14,6 +14,7 @@ class ApiTests(unittest.TestCase):
         self.config.start()
         self.addCleanup(self.config.stop)
         self.member=True
+        self.approved_parent=False
         self.verified=True
         self.requests=[]
         def mock(req):
@@ -25,6 +26,8 @@ class ApiTests(unittest.TestCase):
                 return httpx.Response(200,json={"id":UID,"email_confirmed_at":"2026-12-01" if self.verified else None})
             if req.url.path.endswith("flixio_preview_members"):
                 return httpx.Response(200,json=[{"user_id":UID}] if self.member else [])
+            if req.method=="GET" and req.url.params.get("status")=="eq.approved":
+                return httpx.Response(200,json=[{"id":POST}] if self.approved_parent else [])
             if req.method=="POST":
                 body=json.loads(req.content)
                 assert body["author_id"]==UID
@@ -76,6 +79,22 @@ class ApiTests(unittest.TestCase):
 
     def test_invalid_body(self):
         self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={"body":" ","topic":"Culture"}).status_code,422)
+
+    def test_spark_creation(self):
+        r=self.api.post("/api/posts",headers=self.auth,json={"body":"An idea","topic":"Culture","spark_id":"local-lens"})
+        self.assertEqual(r.status_code,201)
+        self.assertEqual(r.json()["spark_id"],"local-lens")
+        self.assertEqual(r.json()["status"],"pending")
+
+    def test_spark_validation(self):
+        for data in [{"spark_id":"unknown"},{"spark_id":"build-zim"},{"parent_id":POST}]:
+            self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={"body":"Invalid","topic":"Culture",**data}).status_code,422)
+        data={"body":"Continuation","topic":"Culture","spark_id":"local-lens","parent_id":POST}
+        self.assertEqual(self.api.post("/api/posts",headers=self.auth,json=data).status_code,422)
+        self.approved_parent=True
+        result=self.api.post("/api/posts",headers=self.auth,json=data)
+        self.assertEqual(result.status_code,201)
+        self.assertEqual(result.json()["parent_id"],POST)
 
     def test_limit(self):
         self.assertEqual(self.api.get("/api/posts?limit=1000",headers=self.auth).status_code,422)

@@ -10,7 +10,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 @dataclass(frozen=True)
 class Settings:
@@ -39,6 +39,18 @@ class PostIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     body: str = Field(min_length=1, max_length=2000)
     topic: Literal["Travel", "Music", "Culture", "Design", "Technology"]
+
+    spark_id: Literal["local-lens", "build-zim", "remix-idea"] | None = None
+    parent_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def valid_spark(self):
+        catalog = {"local-lens": "Culture", "build-zim": "Technology", "remix-idea": "Design"}
+        if self.spark_id is not None and self.topic != catalog[self.spark_id]:
+            raise ValueError("Spark topic does not match its creative brief")
+        if self.parent_id is not None and self.spark_id is None:
+            raise ValueError("A continuation needs a Spark")
+        return self
 
     @field_validator("body")
     @classmethod
@@ -116,12 +128,20 @@ def health():
 
 @app.get("/api/posts")
 def posts(limit: int = Query(30, ge=1, le=50), offset: int = Query(0, ge=0, le=1000), user: PreviewUser = Depends(current_user)):
-    return request(user.config, user.token, "GET", "/rest/v1/flixio_posts", params={"select":"id,author_id,body,topic,created_at,status","order":"created_at.desc,id.desc","limit":str(limit),"offset":str(offset)}).json()
+    return request(user.config, user.token, "GET", "/rest/v1/flixio_posts", params={"select":"id,author_id,body,topic,created_at,status,spark_id,parent_id","order":"created_at.desc,id.desc","limit":str(limit),"offset":str(offset)}).json()
 
 @app.post("/api/posts", status_code=201)
 def create_post(post: PostIn, user: PreviewUser = Depends(current_user)):
     # No caller-supplied owner or moderation status. RLS also independently checks it.
-    result = request(user.config, user.token, "POST", "/rest/v1/flixio_posts", json={"author_id":user.id, **post.model_dump()}, headers={"Prefer":"return=representation"}).json()
+    if post.parent_id is not None:
+        parent = request(user.config, user.token, "GET", "/rest/v1/flixio_posts",
+            params={"select":"id","id":f"eq.{post.parent_id}","spark_id":f"eq.{post.spark_id}",
+                    "status":"eq.approved","limit":"1"}).json()
+        if not parent:
+            raise HTTPException(422, "Choose an approved contribution in the same Spark")
+    result = request(user.config, user.token, "POST", "/rest/v1/flixio_posts",
+        json={"author_id":user.id, **post.model_dump(mode="json", exclude_none=True)},
+        headers={"Prefer":"return=representation"}).json()
     if not isinstance(result, list) or len(result) != 1:
         raise HTTPException(502, "Unexpected preview service response")
     return result[0]

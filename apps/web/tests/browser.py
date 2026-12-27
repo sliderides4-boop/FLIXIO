@@ -61,6 +61,22 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Reset", exact=True).click()
     page.get_by_role("button", name="Reset local data").click()
     expect(page.locator("html")).to_have_attribute("data-theme","dark")
+    page.get_by_role("navigation",name="Main navigation").get_by_role("button",name="Sparks",exact=True).click()
+    expect(page.get_by_role("heading",name="Start something. Pass the Spark.")).to_be_visible()
+    page.get_by_role("textbox",name="Your Spark contribution").fill("A market story")
+    page.get_by_role("button",name="Add contribution").click()
+    expect(page.get_by_text("A market story",exact=True)).to_be_visible()
+    page.get_by_role("button",name="Build on this").click()
+    page.get_by_role("textbox",name="Your Spark contribution").fill("Add a vendor perspective")
+    page.get_by_role("button",name="Pass the Spark",exact=True).click()
+    expect(page.get_by_text("Add a vendor perspective",exact=True)).to_be_visible()
+    expect(page.get_by_text("Inspired by Demo Creator",exact=False)).to_be_visible()
+    if os.getenv("FLIXIO_SCREENSHOT_DIR"):
+        page.evaluate("window.scrollTo(0,0)")
+        page.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-sparks-desktop.png"),animations="disabled")
+    page.reload()
+    page.get_by_role("navigation",name="Main navigation").get_by_role("button",name="Sparks",exact=True).click()
+    expect(page.get_by_text("Add a vendor perspective",exact=True)).to_be_visible()
     assert not errors, errors
     mobile = browser.new_page(viewport={"width":390,"height":844},is_mobile=True,device_scale_factor=1,has_touch=True)
     mobile.goto(BASE)
@@ -68,6 +84,11 @@ with sync_playwright() as p:
     assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Mobile horizontal overflow"
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         mobile.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-mobile.png"))
+    mobile.get_by_role("navigation",name="Mobile navigation").get_by_role("button",name="Sparks").click()
+    expect(mobile.get_by_role("heading",name="Start something. Pass the Spark.")).to_be_visible()
+    assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if os.getenv("FLIXIO_SCREENSHOT_DIR"):
+        mobile.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-sparks-mobile.png"),animations="disabled")
     mobile.get_by_role("navigation",name="Mobile navigation").get_by_role("button",name="Messages").click()
     expect(mobile.get_by_text("Private messaging is not live yet.")).to_be_visible()
     mobile.get_by_role("button", name="Musa Dube Have you seen the Falls?").click()
