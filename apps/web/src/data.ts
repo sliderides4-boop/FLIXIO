@@ -1,5 +1,6 @@
+import type {SparkId} from './sparks'
 export type Person = {id:string;name:string;handle:string;bio:string;initials:string;color:string}
-export type Post = {id:string;author:string;body:string;topic:string;time:string;likes:number;image?:string;imageAlt?:string;comments:{id:string;author:string;text:string}[]}
+export type Post = {id:string;author:string;body:string;topic:string;time:string;likes:number;image?:string;imageAlt?:string;spark_id?:SparkId;parent_id?:string;comments:{id:string;author:string;text:string}[]}
 export type State={posts:Post[];following:string[];liked:string[];saved:string[];hidden:string[];blocked:string[];reports:{post:string;reason:string}[];profile:Person;theme:'dark'|'light'}
 export const people:Person[]=[
  {id:'tari',name:'Tariro M.',handle:'tarimakes',bio:'Design, culture & creative living',initials:'TM',color:'pink'},
