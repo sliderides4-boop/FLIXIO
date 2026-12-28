@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {ArrowLeft,ArrowRight,ArrowUpRight,Check,CirclePlay,Clapperboard,Clock,GitBranch,Plus,RotateCcw,Share2,Trash2,Waypoints} from 'lucide-react'
+import {ArrowLeft,ArrowRight,ArrowUpRight,Check,CirclePlay,Clapperboard,Clock,GitBranch,Plus,RotateCcw,Share2,Trash2,Waypoints,UsersRound,LockKeyhole,Split,Compass,Copy} from 'lucide-react'
 export type Story={id:string;title:string;topic:string;beats:string[];mine?:boolean;status?:'pending'|'approved'|'rejected';sample?:boolean;image?:string}
 export type StoryInput={title:string;topic:string;beats:string[]}
 const genres=['Culture','Travel','Music','Design','Technology']
@@ -11,27 +11,79 @@ export const originals:Story[]=[
 const labels=['Opening scene','First choice A','First choice B','Scene if A','Choice A1','Choice A2','Ending A1','Ending A2','Scene if B','Choice B1','Choice B2','Ending B1','Ending B2']
 const short=new Set([1,2,4,5,9,10])
 export function linkedOriginal(){const id=new URLSearchParams(window.location.search).get('drop');return originals.some(x=>x.id===id)?id:null}
-function originalLink(id:string){const url=new URL(window.location.href);url.search='';url.hash='';url.searchParams.set('drop',id);return url.href}
+const pathCodes=['00','01','10','11'] as const
+type PathCode=typeof pathCodes[number]
+type PlayMode='solo'|'duo'|'remote'
+const inviteTokens=['amber','jade','indigo','coral'] as const
+function isPath(value:string):value is PathCode{return pathCodes.includes(value as PathCode)}
+function linkedDuo():PathCode|null{
+ const url=new URL(window.location.href)
+ if(!linkedOriginal())return null
+ const token=new URLSearchParams(url.hash.slice(1)).get('duo')
+ const index=inviteTokens.indexOf(token as typeof inviteTokens[number])
+ return index>=0?pathCodes[index]:null
+}
+function originalLink(id:string,path:PathCode){
+ const url=new URL(window.location.href);url.search='';url.hash='';url.searchParams.set('drop',id)
+ // Fragment stays client-side. A token is an outcome indicator, not a login or secret.
+ url.hash=new URLSearchParams({duo:inviteTokens[pathCodes.indexOf(path)]}).toString()
+ return url.href
+}
+function outcome(story:Story,path:PathCode){return story.beats[(path[0]==='0'?6:11)+Number(path[1])]}
+function routeText(story:Story,path:PathCode){return story.beats[1+Number(path[0])]+' → '+story.beats[(path[0]==='0'?4:9)+Number(path[1])]}
+const hosted=()=>window.location.protocol==='https:'||window.location.protocol==='http:'
 const phases=[[0,1,2],[3,4,5,6,7],[8,9,10,11,12]]
 const blank=()=>Array.from({length:13},()=> '')
 export function validStory(beats:unknown):beats is string[]{return Array.isArray(beats)&&beats.length===13&&beats.every((v,i)=>typeof v==='string'&&v.trim().length>0&&v.length<=(short.has(i)?52:280))}
-export function StoryPlayer({story,onBack,onFinish}:{story:Story;onBack:()=>void;onFinish:(id:string,path:string)=>void}){
- const [route,setRoute]=useState<number[]>([]),[copied,setCopied]=useState(false),[challenge,setChallenge]=useState('')
- const first=route[0],second=route[1],branch=first===0?3:8,done=route.length===2
+function EndingMap({paths,active}:{paths:string[];active:PathCode}){
+ return <div className="ending-map"><div><strong>Ending collection</strong><span>{paths.length} / 4 discovered</span></div><div className="ending-slots">{pathCodes.map((p,i)=><span key={p} className={(paths.includes(p)?'found ':'')+(p===active?'current':'')} aria-label={`Ending ${i+1}: ${paths.includes(p)?'discovered':'not discovered'}`}>{paths.includes(p)?<Check size={15}/>:<LockKeyhole size={13}/>}<b>0{i+1}</b></span>)}</div></div>
+}
+export function StoryPlayer({story,onBack,onFinish,mode='solo',friendPath=null,discovered=[],onDuo}:{story:Story;onBack:()=>void;onFinish:(id:string,path:string)=>void;mode?:PlayMode;friendPath?:PathCode|null;discovered?:string[];onDuo?:()=>void}){
+ const [route,setRoute]=useState<number[]>([]),[firstPath,setFirstPath]=useState<PathCode|null>(null),[handoff,setHandoff]=useState(false),[challenge,setChallenge]=useState(''),[copyFallback,setCopyFallback]=useState(''),[copied,setCopied]=useState(false)
+ const first=route[0],second=route[1],branch=first===0?3:8,done=route.length===2&&!handoff
  const scene=route.length===0?0:route.length===1?branch:branch+3+second
  const options=route.length===0?[1,2]:[branch+1,branch+2]
- const path=route.length?story.beats[1+first]+(done?' → '+story.beats[branch+1+second]:''):''
- async function copyChallenge(){try{await navigator.clipboard.writeText(`Can you find a different ending to “${story.title}”? Play it on FLIXIO: ${originalLink(story.id)}`);setChallenge('Challenge link copied. Send it to a friend.')}catch{setChallenge(originalLink(story.id))}}
- function pick(n:number){const next=[...route,n];setRoute(next);if(next.length===2)onFinish(story.id,`${next[0]}${next[1]}`)}
+ const code=done&&isPath(route.join(''))?route.join('') as PathCode:null
+ const other=mode==='remote'?friendPath:firstPath
+ const comparing=mode!=='solo'&&done&&other&&code
+ const same=other===code
+ const stage=mode==='duo'?firstPath?'PLAYER 2':'PLAYER 1':mode==='remote'?'YOUR TURN':'SOLO PLAY'
+ const allFound=[...new Set([...discovered,...(code?[code]:[])])].filter(isPath)
+ useEffect(()=>{if(handoff||done)window.scrollTo({top:0,behavior:'instant'})},[handoff,done])
+ function reset(){setRoute([]);setFirstPath(null);setHandoff(false);setChallenge('');setCopyFallback('');setCopied(false)}
+ async function copyChallenge(){
+  if(!code||!story.sample||!hosted())return
+  const link=originalLink(story.id,code),message=`We both get two choices. Will we find the same ending? Play my FLIXIO Split: ${link}`
+  try{await navigator.clipboard.writeText(message);setChallenge('Split link copied. Send it to a friend.');setCopyFallback('')}
+  catch{setChallenge('Copy the link below and send it to a friend.');setCopyFallback(link)}
+ }
+ async function shareChallenge(){
+  if(!code||!story.sample||!hosted()||!navigator.share)return
+  try{await navigator.share({title:'FLIXIO Split',text:'Will we find the same ending? Play my Split.',url:originalLink(story.id,code)})}
+  catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))await copyChallenge()}
+ }
+ function pick(n:number){
+  const next=[...route,n];setRoute(next)
+  if(next.length!==2)return
+  const result=next.join('') as PathCode
+  onFinish(story.id,result)
+  if(mode==='duo'&&!firstPath){setFirstPath(result);setHandoff(true)}
+ }
+ if(handoff)return <section className="unfold-player" aria-label="Split pass and play"><div className="unfold-player-top"><button className="unfold-plain" onClick={onBack}><ArrowLeft size={18}/> All drops</button><span><UsersRound size={16}/> SPLIT · 1 OF 2</span></div><div className="split-handoff"><div className="split-orbit"><LockKeyhole size={31}/></div><span className="unfold-kicker">FIRST ROUTE SEALED</span><h2>Pass the screen.</h2><p>Player 1 has made their choices. Now let Player 2 discover the story without knowing the first route.</p><button className="primary" onClick={()=>{setRoute([]);setHandoff(false)}}>Player 2, start <ArrowRight size={18}/></button><small>No outcome is shown until both players finish.</small></div></section>
  return <section className="unfold-player" aria-label="Interactive story player">
   <div className="unfold-player-top"><button className="unfold-plain" onClick={onBack}><ArrowLeft size={18}/> All drops</button><span><GitBranch size={15}/> {done?'ENDING UNLOCKED':`SCENE ${route.length+1} OF 2`}</span></div>
+  <div className="play-mode"><span><span className="status-dot"/>{stage}</span>{mode==='remote'?<span><LockKeyhole size={13}/> Friend's route hidden until reveal</span>:mode==='duo'?<span><UsersRound size={14}/> Pass & play</span>:<span>Make it yours</span>}</div>
   <div className="unfold-progress" aria-label={`${route.length} of 2 decisions`}>{[0,1].map(i=><i className={i<route.length?'filled':i===route.length?'active':''} key={i}/>)}</div>
-  <div className={'unfold-scene '+(story.image?'with-image':'')} style={story.image?{backgroundImage:`linear-gradient(0deg,#101014 1%,#101014cc 44%,#10101444),url("${story.image}")`}:undefined}>
+  {!comparing&&<div className={'unfold-scene '+(story.image?'with-image':'')+' scene-phase-'+route.length} style={story.image?{backgroundImage:`linear-gradient(0deg,#101014 1%,#101014e8 40%,#10101444),url("${story.image}")`}:undefined}>
    <div className="scene-top"><span className="unfold-tag">{story.topic} · {story.sample?'Fictional original':'Creator drop'}</span><span className="scene-number">0{route.length+1}</span></div>
    <div className="scene-text" key={scene} aria-live="polite"><p className="unfold-kicker">{done?'YOUR OUTCOME':route.length?'THE STORY CHANGES':'YOU ARE THE MAIN CHARACTER'}</p><h2>{done?'Your story ends here.':story.title}</h2><p>{story.beats[scene]}</p></div>
-  </div>
-  {done?<div className="unfold-ending"><div><Check size={19}/><span><strong>Your route</strong><small>{path}</small></span></div><button className="primary" onClick={()=>{setRoute([]);setCopied(false)}}><RotateCcw size={17}/> Try another ending</button><button className="outline" onClick={async()=>{try{await navigator.clipboard.writeText(`I played “${story.title}” on FLIXIO. My route: ${path}.`);setCopied(true)}catch{setCopied(false)}}}><Share2 size={16}/>{copied?'Route copied':'Copy my route'}</button></div>:<div className="unfold-choices"><p>WHAT DO YOU DO?</p>{options.map((i,n)=><button key={i} onClick={()=>pick(n)}><span className="choice-letter">{n===0?'A':'B'}</span><strong>{story.beats[i]}</strong><ArrowRight size={18}/></button>)}</div>}
-  {story.sample&&done&&<div className="unfold-challenge"><div><span className="unfold-kicker">CHALLENGE A FRIEND</span><h3>Which ending will they find?</h3><p>Send the episode, not the spoiler. They can play in the public local preview.</p></div><button className="outline" onClick={()=>void copyChallenge()}><Share2 size={17}/> Copy challenge</button>{challenge&&<p role="status">{challenge}</p>}</div>}
+  </div>}
+  {done&&code?<>{!comparing&&<div className="unfold-ending"><div><Check size={19}/><span><strong>Your route</strong><small>{routeText(story,code)}</small></span></div></div>}
+   {comparing&&<section className="split-reveal" aria-label="Split results"><div className="split-result-head"><div className="split-reveal-mark"><Split size={24}/></div><span className="unfold-kicker">SPLIT REVEAL · {story.title}</span><h3>{same?'Same wavelength.':'Two minds. Two endings.'}</h3><p>{same?'You both made the same choices.':'You made different choices in the same story.'}</p></div><div className="split-result-grid">{([other,code] as PathCode[]).map((r,i)=><div className={'split-result '+(i===1?'your-result':'')} key={i}><span>{i===0?mode==='remote'?'FRIEND’S ROUTE':'PLAYER 1':mode==='duo'?'PLAYER 2':'YOUR ROUTE'}</span><strong>Ending 0{pathCodes.indexOf(r)+1}</strong><small>{routeText(story,r)}</small><p>{outcome(story,r)}</p></div>)}</div><p className="split-disclaimer">This compares story choices, not personalities. {mode==='remote'&&'The invite carries an outcome indicator, not a verified identity.'}</p></section>}
+   <EndingMap paths={allFound} active={code}/>
+   <div className="ending-actions"><button className="primary" onClick={reset}><RotateCcw size={17}/> {mode==='duo'?'Play another Split':'Try another ending'}</button>{mode==='solo'&&onDuo&&<button className="outline" onClick={onDuo}><UsersRound size={18}/> Play together</button>}<button className="outline" onClick={async()=>{try{await navigator.clipboard.writeText(`I played “${story.title}” on FLIXIO. My route: ${routeText(story,code)}.`);setCopied(true)}catch{setCopied(false);setChallenge('Clipboard unavailable. You can select and copy your route above.')}}}><Share2 size={16}/>{copied?'Route copied':'Copy my route'}</button></div>
+  </>:<div className="unfold-choices"><div className="choice-prompt"><p>WHAT DO YOU DO?</p><span>Choose one · no wrong answer</span></div>{options.map((i,n)=><button key={i} onClick={()=>pick(n)}><span className="choice-letter">{n===0?'A':'B'}</span><strong>{story.beats[i]}</strong><ArrowRight size={18}/></button>)}</div>}
+  {story.sample&&done&&hosted()&&<div className="unfold-challenge"><div><span className="unfold-kicker"><UsersRound size={14}/> CHALLENGE A FRIEND</span><h3>Will you make the same choices?</h3><p>Send a Split invite. Your route stays hidden in the player until your friend finishes. No account required.</p></div><div className="split-share-actions">{typeof navigator.share==='function'&&<button className="primary" onClick={()=>void shareChallenge()}><Share2 size={17}/> Share invite</button>}<button className="outline" onClick={()=>void copyChallenge()}><Copy size={17}/> Copy challenge</button></div>{challenge&&<p role="status">{challenge}</p>}{copyFallback&&<input aria-label="Shareable challenge link" readOnly value={copyFallback} onFocus={e=>e.currentTarget.select()}/>}</div>}
   <footer className="unfold-player-footer"><Waypoints size={17}/> Two choices. Four possible endings. Your decisions change what you see.</footer>
  </section>
 }
@@ -54,21 +106,24 @@ function StoryEditor({onCancel,onSave,busy,live}:{onCancel:()=>void;onSave:(s:St
  </section>
 }
 export function Unfold({stories,onCreate,onDelete,busy=false,live=false,onOpenFeed,progress,setProgress}:{stories:Story[];onCreate:(s:StoryInput)=>Promise<boolean>|boolean;onDelete?:(id:string)=>void;busy?:boolean;live?:boolean;onOpenFeed:()=>void;progress:Record<string,string[]>;setProgress:(id:string,path:string)=>void}){
- const [selected,setSelected]=useState<string|null>(linkedOriginal),[editing,setEditing]=useState(false),[filter,setFilter]=useState('All'),[notice,setNotice]=useState('')
+ const [selected,setSelected]=useState<string|null>(linkedOriginal),[mode,setMode]=useState<PlayMode>(()=>linkedDuo()?'remote':'solo'),[friendPath,setFriendPath]=useState<PathCode|null>(linkedDuo),[round,setRound]=useState(0),[editing,setEditing]=useState(false),[filter,setFilter]=useState('All'),[notice,setNotice]=useState('')
  const catalog=[...originals,...stories.filter(x=>validStory(x.beats))]
  const story=catalog.find(x=>x.id===selected)
  useEffect(()=>{window.scrollTo({top:0,behavior:'instant'})},[selected,editing])
- if(story)return <StoryPlayer key={story.id} story={story} onBack={()=>{setSelected(null);if(linkedOriginal()){const u=new URL(window.location.href);u.searchParams.delete('drop');window.history.replaceState(null,'',u)}}} onFinish={setProgress}/>
+ function play(id:string,nextMode:PlayMode='solo'){setSelected(id);setMode(nextMode);setFriendPath(null);setRound(r=>r+1)}
+ function exit(){setSelected(null);setMode('solo');setFriendPath(null);if(linkedOriginal()){const u=new URL(window.location.href);u.searchParams.delete('drop');u.hash='';window.history.replaceState(null,'',u)}}
+ if(story)return <StoryPlayer key={story.id+round} story={story} mode={mode} friendPath={friendPath} discovered={progress[story.id]||[]} onDuo={()=>play(story.id,'duo')} onBack={exit} onFinish={setProgress}/>
  if(editing)return <StoryEditor busy={busy} live={live} onCancel={()=>setEditing(false)} onSave={async value=>{const ok=await onCreate(value);if(ok){setEditing(false);setNotice(live?'Submitted. Your drop awaits review.':'Your drop is saved on this device.')}return ok}}/>
  const featured=originals[0],shown=catalog.filter(s=>(filter!=='All'||s.id!==featured.id)&&(filter==='All'||s.topic===filter)),count=catalog.filter(s=>progress[s.id]?.length).length
  return <div className="unfold-home">
-  <div className="unfold-heading"><div><span className="unfold-kicker"><span className="unfold-dot"/> FLIXIO / UNFOLD</span><h1>Don't just watch<span>.</span><br/>Change the story.</h1><p>Play creator-made episodes, choose a path and discover alternate endings.</p></div><button className="outline unfold-create-top" onClick={()=>setEditing(true)}><Plus size={18}/> Make a drop</button></div>
-  <div className="unfold-feature"><div className="unfold-feature-art" style={{backgroundImage:`linear-gradient(90deg,#14191dcc 0%,#101419c9 28%,#10141922 95%),linear-gradient(0deg,#0b0c0f 0%,transparent 60%),url("${featured.image}")`}}/><div className="feature-content"><div className="feature-label"><span className="unfold-tag"><Clapperboard size={14}/> FLIXIO ORIGINAL</span><span>Fictional episode</span></div><div className="feature-bottom"><span className="unfold-kicker">MYSTERY / CULTURE</span><h2>{featured.title}</h2><p>2% battery. A mysterious envelope. One choice changes your night.</p><div className="feature-meta"><span><Clock size={14}/> 1 min</span><span><GitBranch size={14}/> {progress[featured.id]?.length?progress[featured.id].length+' / 4 endings found':'4 endings'}</span></div><button className="primary" onClick={()=>setSelected(featured.id)}><CirclePlay size={20}/> Play now <ArrowRight size={16}/></button></div></div><span className="feature-index">01 / 03</span></div>
-  <div className="unfold-strip"><div><strong>Pick a story.</strong><span>Two choices, four endings.</span></div><div className="unfold-metric"><span><Waypoints size={19}/></span><div><b>{count} played</b><small>{live?'This session':'On this device'}</small></div></div></div>
+  <div className="unfold-heading"><div><span className="unfold-kicker"><span className="unfold-dot"/> FLIXIO / UNFOLD</span><h1>One story<span>.</span><br/>Different minds.</h1><p>Choose your path, challenge a friend, and compare endings. The story changes with you.</p></div><button className="outline unfold-create-top" onClick={()=>setEditing(true)}><Plus size={18}/> Make a drop</button></div>
+  <div className="unfold-feature"><div className="unfold-feature-art" style={{backgroundImage:`linear-gradient(90deg,#14191dcc 0%,#101419c9 28%,#10141922 95%),linear-gradient(0deg,#0b0c0f 0%,transparent 60%),url("${featured.image}")`}}/><div className="feature-content"><div className="feature-label"><span className="unfold-tag"><Clapperboard size={14}/> FLIXIO ORIGINAL</span><span>Fictional episode</span></div><div className="feature-bottom"><span className="unfold-kicker">MYSTERY / CULTURE</span><h2>{featured.title}</h2><p>2% battery. A mysterious envelope. One choice changes your night.</p><div className="feature-meta"><span><Clock size={14}/> 1 min</span><span><GitBranch size={14}/> {progress[featured.id]?.length?progress[featured.id].length+' / 4 endings found':'4 endings'}</span></div><div className="feature-actions"><button className="primary" onClick={()=>play(featured.id,'duo')}><UsersRound size={19}/> Play together <ArrowRight size={16}/></button><button className="split-hero-action" onClick={()=>play(featured.id)}><CirclePlay size={18}/> Play now</button></div></div></div><span className="feature-index">01 / 03</span></div>
+  <section className="split-home"><div className="split-home-art" aria-hidden="true"><div><span>A</span><span>B</span></div><Split size={26}/><div><span>01</span><span>04</span></div></div><div><span className="unfold-kicker">FLIXIO SPLIT</span><h2>What would your friend do?</h2><p>Play with a friend, keep your choices hidden, then reveal where your paths diverged. One screen is enough.</p></div><button className="outline" onClick={()=>play(featured.id,'duo')}>Start a Split <ArrowRight size={16}/></button></section>
+  <div className="unfold-strip"><div><strong>Your ending collection</strong><span>Find the unexpected.</span></div><div className="unfold-metric"><span><Compass size={19}/></span><div><b>{count} played</b><small>{live?'This session':'On this device'}</small></div></div></div>
   <div className="unfold-section-head"><div><span className="unfold-kicker">THE DROP LIBRARY</span><h2>What will you choose?</h2></div><span>{catalog.length} episodes</span></div>
   <div className="unfold-filters" aria-label="Filter interactive stories">{['All',...genres].map(g=><button key={g} aria-pressed={filter===g} onClick={()=>setFilter(g)} className={filter===g?'active':''}>{g}</button>)}</div>
   {notice&&<p className="unfold-note" role="status">{notice}</p>}
-  <div className="unfold-cards">{shown.map((s,i)=><article className="unfold-card" key={s.id}><button className={'unfold-card-art card-art-'+i%3} onClick={()=>setSelected(s.id)} aria-label={'Play '+s.title} style={s.image?{backgroundImage:`linear-gradient(0deg,#10141988,transparent),url("${s.image}")`}:undefined}><span className="unfold-tag">{s.sample?'ORIGINAL':s.status?s.status.toUpperCase():'YOUR DROP'}</span><span className="unfold-card-play"><CirclePlay size={26}/></span></button><div className="unfold-card-copy"><div><span>{s.topic} · 4 endings</span><h3>{s.title}</h3><small>{progress[s.id]?.length?progress[s.id].length+' of 4 endings discovered':'Ready to play'}</small></div>{s.mine&&onDelete?<button className="icon-button" aria-label={'Delete '+s.title} onClick={()=>onDelete(s.id)}><Trash2 size={17}/></button>:<button className="icon-button" aria-label={'Open '+s.title} onClick={()=>setSelected(s.id)}><ArrowUpRight size={18}/></button>}</div></article>)}</div>
+  <div className="unfold-cards">{shown.map((s,i)=><article className="unfold-card" key={s.id}><button className={'unfold-card-art card-art-'+i%3} onClick={()=>play(s.id)} aria-label={'Play '+s.title} style={s.image?{backgroundImage:`linear-gradient(0deg,#10141988,transparent),url("${s.image}")`}:undefined}><span className="unfold-tag">{s.sample?'ORIGINAL':s.status?s.status.toUpperCase():'YOUR DROP'}</span><span className="unfold-card-play"><CirclePlay size={26}/></span></button><div className="unfold-card-copy"><div><span>{s.topic} · 4 endings</span><h3>{s.title}</h3><small>{progress[s.id]?.length?progress[s.id].length+' of 4 endings discovered':'Ready to play'}</small><div className="mini-endings" aria-hidden="true">{pathCodes.map(p=><i className={progress[s.id]?.includes(p)?'found':''} key={p}/>)}</div></div>{s.mine&&onDelete?<button className="icon-button" aria-label={'Delete '+s.title} onClick={()=>onDelete(s.id)}><Trash2 size={17}/></button>:<button className="icon-button" aria-label={'Play together: '+s.title} title='Play together' onClick={()=>play(s.id,'duo')}><UsersRound size={18}/></button>}</div></article>)}</div>
   {!shown.length&&<p className="unfold-note">No other drops in this genre yet. You can make one.</p>}
   <div className="unfold-creator"><div className="unfold-creator-icon"><Clapperboard size={25}/></div><div><h3>Turn your audience into the main character.</h3><p>No camera, editing suite or expensive video hosting needed.</p></div><button className="outline" onClick={()=>setEditing(true)}>Create <Plus size={16}/></button></div>
   <button className="unfold-plain" onClick={onOpenFeed}>Explore the community feed <ArrowUpRight size={16}/></button>

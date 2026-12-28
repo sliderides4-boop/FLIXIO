@@ -129,3 +129,7 @@ The dedicated hosted project was initialized using the provider's tracked migrat
 
 ### Unfold (interactive stories)
 The next preview prioritizes creator-made branching episodes, with no-cost fictional originals and a guided story editor. The new story column requires supabase/migrations/20261228172402_flixio_unfold.sql before deploying this revision. See [milestone six](docs/delivery/MILESTONE_06_UNFOLD.md) for the product hypothesis, data protections and validation scope.
+
+
+### FLIXIO Split
+Open an interactive original and choose **Play together** to compare two independent players' endings on one screen. For built-in originals on the hosted app, a finished route can be shared as a Split invitation using the mobile share sheet (where supported) or a copied link. The recipient plays first and then sees the comparison. Private user content is never included in these public links. No new service or paid dependency is needed. To produce a standalone offline local-play preview after building, run `python apps/web/scripts/export_preview.py /tmp/flixio-preview.html`; offline play and authoring work without network access, and hosted-only invitations are hidden.

@@ -57,7 +57,7 @@ with sync_playwright() as p:
         entries[:]=[x for x in entries if x["id"]!=PID];route.fulfill(status=204)
     page.route("**/api/posts/"+PID,delete)
     page.goto(BASE)
-    expect(page.get_by_role("heading",name="Don’t just watch. Change the story.")).to_be_visible()
+    expect(page.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         page.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-welcome-mobile.png"),full_page=True)
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("This account has not been approved for the closed preview.")).to_be_visible()
     allowed[0]=True
     page.get_by_role("button",name="Retry access").click()
-    expect(page.get_by_role("heading",name="Don't just watch. Change the story.")).to_be_visible()
+    expect(page.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
     page.get_by_role("button",name="Make a drop").click()
     page.get_by_role("textbox",name="Story title").fill("Connected drop")
     for field in ["Opening scene","First choice A","First choice B"]:

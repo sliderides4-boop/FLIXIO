@@ -11,7 +11,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(BASE)
     page.get_by_role("button",name="Explore local design preview").click()
-    expect(page.get_by_role("heading",name="Don't just watch. Change the story.")).to_be_visible()
+    expect(page.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         page.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "unfold-desktop.png"),animations="disabled",full_page=True)
     page.get_by_role("button",name="Play now").click()
@@ -121,7 +121,7 @@ with sync_playwright() as p:
     mobile = browser.new_page(viewport={"width":390,"height":844},is_mobile=True,device_scale_factor=1,has_touch=True)
     mobile.goto(BASE)
     mobile.get_by_role("button",name="Explore local design preview").click()
-    expect(mobile.get_by_role("heading",name="Don't just watch. Change the story.")).to_be_visible()
+    expect(mobile.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
     assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Mobile horizontal overflow"
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         mobile.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-mobile.png"))
@@ -159,5 +159,73 @@ with sync_playwright() as p:
     linkpage.get_by_role("button",name="A Use the polished beat").click()
     linkpage.get_by_role("button",name="B Bring in a voice").click()
     expect(linkpage.get_by_role("button",name="Copy challenge")).to_be_visible()
+    duo = browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+    duo.goto(BASE)
+    duo.get_by_role("button",name="Explore local design preview").click()
+    duo.get_by_role("button",name="Play together",exact=True).click()
+    duo.get_by_role("button",name="A Follow the clue").click()
+    duo.get_by_role("button",name="A Ask at the cafe").click()
+    expect(duo.get_by_role("heading",name="Pass the screen.")).to_be_visible()
+    expect(duo.get_by_text("The barista recognises the sketch.",exact=False)).to_have_count(0)
+    duo.get_by_role("button",name="Player 2, start").click()
+    expect(duo.get_by_text("PLAYER 2",exact=True)).to_be_visible()
+    duo.get_by_role("button",name="B Catch the bus").click()
+    duo.get_by_role("button",name="B Keep the envelope").click()
+    expect(duo.get_by_role("heading",name="Two minds. Two endings.")).to_be_visible()
+    expect(duo.get_by_text("Follow the clue → Ask at the cafe",exact=True)).to_be_visible()
+    expect(duo.get_by_text("2 / 4 discovered")).to_be_visible()
+    assert duo.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if os.getenv("FLIXIO_SCREENSHOT_DIR"):
+        duo.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "split-mobile.png"),full_page=True,animations="disabled")
+    duo.get_by_role("button",name="Play another Split").click()
+    duo.get_by_role("button",name="A Follow the clue").click()
+    duo.get_by_role("button",name="A Ask at the cafe").click()
+    duo.get_by_role("button",name="Player 2, start").click()
+    duo.get_by_role("button",name="A Follow the clue").click()
+    duo.get_by_role("button",name="A Ask at the cafe").click()
+    expect(duo.get_by_role("heading",name="Same wavelength.")).to_be_visible()
+    # Clipboard API denied: show a real selectable URL (not a fake success).
+    duo.evaluate("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {writeText: () => Promise.reject(new Error('denied'))} })")
+    duo.get_by_role("button",name="Copy challenge").click()
+    link=duo.get_by_role("textbox",name="Shareable challenge link").input_value()
+    assert link==BASE+"/?drop=after-hours#duo=amber",link
+    # Exact fallback URL opens on an independent signed-out device; first path hidden until completion.
+    friend=browser.new_page(viewport={"width":320,"height":740},is_mobile=True,has_touch=True)
+    friend.goto(link)
+    expect(friend.get_by_text("Friend's route hidden until reveal")).to_be_visible()
+    expect(friend.get_by_text("Follow the clue → Ask at the cafe",exact=True)).to_have_count(0)
+    friend.get_by_role("button",name="B Catch the bus").click()
+    friend.get_by_role("button",name="A Ask about the melody").click()
+    expect(friend.get_by_role("heading",name="Two minds. Two endings.")).to_be_visible()
+    expect(friend.get_by_text("Follow the clue → Ask at the cafe",exact=True)).to_be_visible()
+    assert friend.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if os.getenv("FLIXIO_SCREENSHOT_DIR"):
+        friend.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "split-invite-320.png"),full_page=True,animations="disabled")
+    # Validate actual copied payload in a fresh desktop browser and replay exact URL.
+    context=browser.new_context(permissions=["clipboard-read","clipboard-write"])
+    sender=context.new_page()
+    sender.add_init_script("Object.defineProperty(navigator, 'share', {configurable:true,value:async function(data){window.__splitShare=data}})")
+    sender.goto(BASE+"/?drop=one-take")
+    sender.get_by_role("button",name="B Play the raw idea").click()
+    sender.get_by_role("button",name="B Invite a collaborator").click()
+    sender.get_by_role("button",name="Share invite").click()
+    assert sender.evaluate("window.__splitShare.url")==BASE+"/?drop=one-take#duo=coral"
+    sender.get_by_role("button",name="Copy challenge").click()
+    expect(sender.get_by_role("status").filter(has_text="Split link copied")).to_be_visible()
+    copied=sender.evaluate("navigator.clipboard.readText()")
+    actual=copied.split(" ")[-1]
+    assert actual==BASE+"/?drop=one-take#duo=coral",actual
+    assert "Invite a collaborator" not in copied
+    second=browser.new_page()
+    second.goto(actual)
+    second.get_by_role("button",name="B Play the raw idea").click()
+    second.get_by_role("button",name="B Invite a collaborator").click()
+    expect(second.get_by_role("heading",name="Same wavelength.")).to_be_visible()
+    second.get_by_role("button",name="All drops").click()
+    assert "#" not in second.url and "drop=" not in second.url
+    invalid=browser.new_page()
+    invalid.goto(BASE+"/?drop=one-take#duo=invalid")
+    expect(invalid.get_by_text("SOLO PLAY",exact=True)).to_be_visible()
+    assert not errors,errors
     browser.close()
 print("Desktop and mobile browser regression passed")
