@@ -33,7 +33,10 @@ with sync_playwright() as p:
         if not allowed[0]:return route.fulfill(status=403,json={"detail":"Closed preview access required"})
         if route.request.method=="POST":
             payload=route.request.post_data_json
-            if "spark_id" in payload:
+            if "story" in payload:
+                assert set(payload)=={"body","topic","story"} and len(payload["story"])==13
+                post_id="00000000-0000-4000-8000-000000000007"
+            elif "spark_id" in payload:
                 assert set(payload)=={"body","topic","spark_id","parent_id"}
                 assert payload["spark_id"]=="local-lens" and payload["parent_id"]==SPARK_PARENT
                 post_id=SPARK_CHILD
@@ -43,8 +46,10 @@ with sync_playwright() as p:
             item={"id":post_id,"author_id":UID,**payload,"status":"pending","created_at":"2026-12-27T12:00:00Z"}
             entries.append(item)
             route.fulfill(status=201,json=item)
-        else:route.fulfill(json=entries)
-    page.route("**/api/posts?limit=50",feed)
+        else:
+            is_story="kind=story" in route.request.url
+            route.fulfill(json=[e for e in entries if bool(e.get("story"))==is_story])
+    page.route("**/api/posts?limit=50&kind=*",feed)
     page.route("**/api/posts",feed)
     def delete(route):
         assert route.request.headers.get("authorization")=="Bearer "+token
@@ -52,7 +57,7 @@ with sync_playwright() as p:
         entries[:]=[x for x in entries if x["id"]!=PID];route.fulfill(status=204)
     page.route("**/api/posts/"+PID,delete)
     page.goto(BASE)
-    expect(page.get_by_role("heading",name="Your world. In focus.")).to_be_visible()
+    expect(page.get_by_role("heading",name="Don’t just watch. Change the story.")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         page.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-welcome-mobile.png"),full_page=True)
@@ -65,6 +70,21 @@ with sync_playwright() as p:
     expect(page.get_by_text("This account has not been approved for the closed preview.")).to_be_visible()
     allowed[0]=True
     page.get_by_role("button",name="Retry access").click()
+    expect(page.get_by_role("heading",name="Don't just watch. Change the story.")).to_be_visible()
+    page.get_by_role("button",name="Make a drop").click()
+    page.get_by_role("textbox",name="Story title").fill("Connected drop")
+    for field in ["Opening scene","First choice A","First choice B"]:
+        page.get_by_role("textbox",name=field,exact=True).fill(field+" test")
+    page.get_by_role("button",name="Next path").click()
+    for field in ["Scene if A","Choice A1","Choice A2","Ending A1","Ending A2"]:
+        page.get_by_role("textbox",name=field,exact=True).fill(field+" test")
+    page.get_by_role("button",name="Next path").click()
+    for field in ["Scene if B","Choice B1","Choice B2","Ending B1","Ending B2"]:
+        page.get_by_role("textbox",name=field,exact=True).fill(field+" test")
+    page.get_by_role("button",name="Submit for review").click()
+    expect(page.get_by_role("heading",name="Connected drop")).to_be_visible()
+    expect(page.get_by_text("Submitted. Your drop awaits review.",exact=True)).to_be_visible()
+    page.get_by_role("button",name="Feed",exact=True).click()
     expect(page.get_by_role("heading",name="No posts yet")).to_be_visible()
     page.get_by_role("textbox",name="Write a staging post").fill("Real feed test")
     page.get_by_role("button",name="Submit",exact=True).click()

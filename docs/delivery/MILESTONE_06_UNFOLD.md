@@ -1,0 +1,15 @@
+# FLIXIO Unfold: participatory entertainment
+## Product bet
+An ordinary feed asks people to watch, like and move on. Unfold asks them to make a choice, see a consequence, and challenge a friend to discover a different ending. The hypothesis is not that branching fiction is new or that a design alone will make users abandon other platforms; the differentiated loop is quick, lightweight, shareable participation alongside a creator community. For Zimbabwe-first use, the first format uses text, illustrations and no streaming video, keeping bandwidth and creator equipment requirements low.
+
+## Shipped in review
+- Home launches the Unfold library; the conventional feed, Sparks, profiles and design-preview inbox remain separate.
+- Three original, fictional two-decision sample episodes with four scripted outcomes; no fabricated views, engagement, earnings or AI-generated social activity.
+- Players choose two options, see the consequence, replay another path and copy a spoiler-free challenge link for built-in originals. Opening an allow-listed original directly enters the device-local player without sign-in. Unknown IDs are ignored. Custom unpublished or private stories never get public deep links.
+- A guided creator form (opening, A path, B path) supports previewing an actual route before publishing; local preview drops persist in the browser. Connected members can submit the same structure to the moderated staging feed; the API validates all 13 text fields and limits their lengths. The optional story column is backward-compatible with existing posts. Existing owner/membership/approval RLS remains intact; users cannot self-approve, change story content or delete others' posts. Apply migration before deploying the reviewed new backend. No actual hosted authenticated account test is claimed.
+- Responsive dark editorial theme, Space Grotesk + DM Sans variable fonts self-hosted under OFL, compact navigation, responsive text scale, clear state/access labels, keyboard controls and reduced-motion support. No paid new infrastructure.
+- Explicit startup retry when staging connection is unavailable; local mode no longer silently substitutes for signed-in mode. Signed-in refresh uses the existing authenticated reads, rather than polling.
+
+## Test the product, not the feature count
+Run a small consenting pilot: one person finishes a fictional episode, voluntarily replays or copies a challenge, a second person opens and plays that same episode. Observe how many finish, discover another ending, and voluntarily send a challenge. Ask a creator whether they can draft a two-decision episode in under ten minutes without prompting. This is an experiment, not a claim of adoption. For early feedback, avoid publishing private or real customer content.
+Next: real two-account hosted moderation and refresh test, member-side report/block and operator review tools, richer interactive media only after the text-first loop earns use. Android remains future work, while this web release is responsive on phones and laptops.
