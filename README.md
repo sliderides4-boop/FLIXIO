@@ -126,3 +126,15 @@ Copy `.env.template` to the ignored `.env` and set the dedicated project URL and
 No customer or staff data from other projects is used. Public staging is hosted at https://flixio-staging.onrender.com/. Provider signup remains enabled per the owner’s decision, but the app has no self-service registration screen. An operator must provision consenting test accounts through supported Supabase Auth administration and permit verified users in `flixio_preview_members`. Only approved preview members can access the feed. The API enforces ownership, and posts remain pending until moderated. Live photos, social graph, messaging, video and payments are not enabled. The demo is public; unrestricted live-feed launch remains out of scope.
 
 The dedicated hosted project was initialized using the provider's tracked migration versions; the migration filenames now match the recorded versions. Do not replay already applied migrations or force-repair history. See [Staging integration notes](docs/delivery/MILESTONE_03.md).
+
+### Unfold (interactive stories)
+The next preview prioritizes creator-made branching episodes, with no-cost fictional originals and a guided story editor. The new story column requires supabase/migrations/20261228172402_flixio_unfold.sql before deploying this revision. See [milestone six](docs/delivery/MILESTONE_06_UNFOLD.md) for the product hypothesis, data protections and validation scope.
+
+
+### FLIXIO Split
+Open an interactive original and choose **Play together** to compare two independent players' endings on one screen. For built-in originals on the hosted app, a finished route can be shared as a Split invitation using the mobile share sheet (where supported) or a copied link. The recipient plays first and then sees the comparison. Private user content is never included in these public links. No new service or paid dependency is needed. To produce a standalone offline local-play preview after building, run `python apps/web/scripts/export_preview.py /tmp/flixio-preview.html`; offline play and authoring work without network access, and hosted-only invitations are hidden.
+
+Split participants can also save a spoiler-free result image offline. A recipient of a hosted built-in invite may explicitly share an editable receipt back, with an invitation-free comparison link and spoiler gate. The link does not authenticate either player and cannot expose private creator content. No result messages are sent automatically.
+
+### Split Crew
+Select an episode on the Crew home card and play with three or four friends. One-screen Crew works offline; for hosted built-in stories, Across phones is a sequential link relay, not a real-time room. The last player can share a spoiler-gated group result link. Results are not verified votes or personal profiles. A spoiler-free group image export works on device.

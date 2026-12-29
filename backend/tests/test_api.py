@@ -96,6 +96,30 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result.status_code,201)
         self.assertEqual(result.json()["parent_id"],POST)
 
+    def test_story_create_and_filter(self):
+        beats = ["Beat " + str(i) for i in range(13)]
+        r = self.api.post("/api/posts",headers=self.auth,json={"body":"New drop","topic":"Culture","story":beats})
+        self.assertEqual(r.status_code,201)
+        self.assertEqual(r.json()["story"],beats)
+        self.assertEqual(r.json()["status"],"pending")
+        self.api.get("/api/posts?kind=story",headers=self.auth)
+        self.assertEqual(self.requests[-1].url.params["story"],"not.is.null")
+        self.api.get("/api/posts?kind=community",headers=self.auth)
+        self.assertEqual(self.requests[-1].url.params["story"],"is.null")
+        self.member=False
+        self.assertEqual(self.api.get("/api/posts?kind=story",headers=self.auth).status_code,403)
+
+    def test_story_validation(self):
+        beats = ["Beat " + str(i) for i in range(13)]
+        invalid = [
+            {"story":beats[:12]}, {"story":[""]*13},
+            {"story":["a","x"*53]+beats[2:]},
+            {"story":beats,"spark_id":"local-lens"},
+            {"story":beats,"body":"a"*81},
+        ]
+        for data in invalid:
+            self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={"body":"Drop","topic":"Culture",**data}).status_code,422)
+
     def test_limit(self):
         self.assertEqual(self.api.get("/api/posts?limit=1000",headers=self.auth).status_code,422)
         self.assertEqual(self.api.get("/api/posts?limit=10",headers=self.auth).status_code,200)
