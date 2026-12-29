@@ -73,7 +73,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Send comment").click()
     expect(page.get_by_text("Wonderful view!", exact=True)).to_be_visible()
     page.get_by_role("textbox", name="Create a post").fill("FLIXIO test post")
-    page.locator('input[type="file"]').set_input_files(str(Path(__file__).resolve().parents[1] / "public/images/12575726.jpg"))
+    page.get_by_label("Add photo file").set_input_files(str(Path(__file__).resolve().parents[1] / "public/images/12575726.jpg"))
     expect(page.get_by_alt_text("Selected attachment")).to_be_visible()
     page.get_by_role("button", name="Post", exact=True).click()
     expect(page.get_by_text("FLIXIO test post", exact=True)).to_be_visible()
