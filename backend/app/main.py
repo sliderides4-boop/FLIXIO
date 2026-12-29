@@ -39,6 +39,7 @@ class PostIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     body: str = Field(min_length=0, max_length=2000)
     has_video: bool = Field(default=False, strict=True)
+    video_request_id: UUID | None = None
     topic: Literal["Travel", "Music", "Culture", "Design", "Technology"]
 
     spark_id: Literal["local-lens", "build-zim", "remix-idea"] | None = None
@@ -47,6 +48,8 @@ class PostIn(BaseModel):
 
     @model_validator(mode="after")
     def valid_spark(self):
+        if self.has_video != (self.video_request_id is not None):
+            raise ValueError("Video posts require a stable draft request ID")
         if not self.body and not self.has_video:
             raise ValueError("Post must contain text or video")
         if self.has_video and (self.spark_id is not None or self.parent_id is not None or self.story is not None):
@@ -152,17 +155,44 @@ def create_post(post: PostIn, user: PreviewUser = Depends(current_user)):
         if not parent:
             raise HTTPException(422, "Choose an approved contribution in the same Spark")
     payload = {"author_id":user.id, **post.model_dump(mode="json", exclude_none=True, exclude={"has_video"})}
+
+    def recover_video():
+        # The key is scoped to the authenticated author; callers cannot recover another owner's draft.
+        rows = request(user.config, user.token, "GET", "/rest/v1/flixio_posts",
+            params={"select":"id,author_id,body,topic,status,created_at,spark_id,parent_id,story,video_slot,media_path",
+                    "author_id":f"eq.{user.id}","video_request_id":f"eq.{post.video_request_id}","limit":"1"}).json()
+        if not rows:
+            return None
+        row = rows[0]
+        if row.get("body") != post.body or row.get("topic") != post.topic:
+            raise HTTPException(409, "That draft is already reserved with a different caption or topic. Resume or discard it in your feed.")
+        return row
+
     if post.has_video:
+        prior = recover_video()
+        if prior:
+            return prior
         existing = request(user.config, user.token, "GET", "/rest/v1/flixio_posts",
             params={"select":"video_slot","author_id":f"eq.{user.id}","video_slot":"not.is.null","limit":"3"}).json()
         used = {row.get("video_slot") for row in existing}
         slot = next((n for n in (1,2,3) if n not in used),None)
         if slot is None:
+            # A simultaneous retry might have reserved the last slot since our first lookup.
+            prior = recover_video()
+            if prior:
+                return prior
             raise HTTPException(409, "Three video posts are already reserved. Delete one to free a slot.")
         payload["video_slot"] = slot
-    result = request(user.config, user.token, "POST", "/rest/v1/flixio_posts",
-        json=payload,
-        headers={"Prefer":"return=representation"}).json()
+    try:
+        result = request(user.config, user.token, "POST", "/rest/v1/flixio_posts",
+            json=payload, headers={"Prefer":"return=representation"}).json()
+    except HTTPException as exc:
+        # A failed/ambiguous network response or uniqueness conflict may still have committed.
+        if post.has_video and exc.status_code in (409,502,503):
+            prior = recover_video()
+            if prior:
+                return prior
+        raise
     if not isinstance(result, list) or len(result) != 1:
         raise HTTPException(502, "Unexpected preview service response")
     return result[0]

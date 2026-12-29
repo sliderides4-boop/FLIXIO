@@ -6,6 +6,8 @@ from app import main
 
 UID = "00000000-0000-4000-8000-000000000001"
 POST = "00000000-0000-4000-8000-000000000002"
+DRAFT = "00000000-0000-4000-8000-000000000009"
+DRAFT2 = "00000000-0000-4000-8000-000000000010"
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
@@ -17,6 +19,8 @@ class ApiTests(unittest.TestCase):
         self.approved_parent=False
         self.verified=True
         self.video_slots=[]
+        self.video_rows={}
+        self.lose_video_response=False
         self.requests=[]
         def mock(req):
             import json
@@ -29,13 +33,24 @@ class ApiTests(unittest.TestCase):
                 return httpx.Response(200,json=[{"user_id":UID}] if self.member else [])
             if req.method=="GET" and req.url.params.get("status")=="eq.approved":
                 return httpx.Response(200,json=[{"id":POST}] if self.approved_parent else [])
+            if req.method=="GET" and req.url.params.get("video_request_id"):
+                assert req.url.params.get("author_id")=="eq."+UID
+                prior=self.video_rows.get(req.url.params["video_request_id"][3:])
+                return httpx.Response(200,json=[prior] if prior else [])
             if req.method=="GET" and req.url.params.get("video_slot")=="not.is.null":
                 return httpx.Response(200,json=[{"video_slot":n} for n in self.video_slots])
             if req.method=="POST":
                 body=json.loads(req.content)
                 assert body["author_id"]==UID
                 assert "status" not in body
-                return httpx.Response(201,json=[{"id":POST,"status":"pending",**body}])
+                row={"id":POST,"status":"pending",**body}
+                if "video_request_id" in body:
+                    row["media_path"]=UID+"/"+POST
+                    self.video_rows[body["video_request_id"]]=row
+                    if self.lose_video_response:
+                        self.lose_video_response=False
+                        raise httpx.ReadError("response lost after insert",request=req)
+                return httpx.Response(201,json=[row])
             if req.method=="DELETE":
                 assert req.url.params["author_id"]=="eq."+UID
                 return httpx.Response(200,json=[])
@@ -79,17 +94,30 @@ class ApiTests(unittest.TestCase):
 
     def test_video_post_allocates_slot_and_allows_empty_caption(self):
         self.video_slots=[1,3]
-        r=self.api.post("/api/posts",headers=self.auth,json={"body":"  ","topic":"Culture","has_video":True})
+        r=self.api.post("/api/posts",headers=self.auth,json={"body":"  ","topic":"Culture","has_video":True,"video_request_id":DRAFT})
         self.assertEqual(r.status_code,201)
         self.assertEqual(r.json()["video_slot"],2)
         self.assertEqual(r.json()["body"],"")
         self.assertNotIn("has_video",r.json())
         self.video_slots=[1,2,3]
-        self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={"body":"","topic":"Culture","has_video":True}).status_code,409)
+        self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={"body":"","topic":"Culture","has_video":True,"video_request_id":DRAFT2}).status_code,409)
 
     def test_video_rejects_client_path_slot_and_mixed_post_types(self):
-        for extra in [{"video_slot":1},{"media_path":"other/path"},{"has_video":"true"},{"has_video":True,"spark_id":"local-lens"},{"has_video":True,"story":["beat"]*13}]:
+        for extra in [{"video_slot":1},{"media_path":"other/path"},{"has_video":"true"},{"has_video":True,"video_request_id":DRAFT,"spark_id":"local-lens"},{"has_video":True,"video_request_id":DRAFT,"story":["beat"]*13},{"has_video":True},{"video_request_id":DRAFT}]:
             self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={"body":"text","topic":"Culture",**extra}).status_code,422)
+
+    def test_lost_video_reservation_response_is_recovered_without_duplicate(self):
+        self.lose_video_response=True
+        payload={"body":"","topic":"Culture","has_video":True,"video_request_id":DRAFT}
+        first=self.api.post("/api/posts",headers=self.auth,json=payload)
+        self.assertEqual(first.status_code,201)
+        self.video_slots=[1,2,3]
+        second=self.api.post("/api/posts",headers=self.auth,json=payload)
+        self.assertEqual(second.status_code,201)
+        self.assertEqual(first.json(),second.json())
+        self.assertEqual(len([r for r in self.requests if r.method=="POST"]),1)
+        self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={**payload,"body":"new caption"}).status_code,409)
+        self.assertEqual(len([r for r in self.requests if r.method=="POST"]),1)
 
     def test_spoofed_author_or_status(self):
         for field in ("author_id","status"):

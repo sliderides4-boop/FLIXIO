@@ -1,18 +1,20 @@
 -- Regular feed video attachments. Only approved members, private bucket, three slots per member.
 begin;
 alter table public.flixio_posts add column video_slot smallint;
+alter table public.flixio_posts add column video_request_id uuid;
 alter table public.flixio_posts add column media_path text generated always as
   (case when video_slot is not null then author_id::text || '/' || id::text else null end) stored;
 alter table public.flixio_posts add constraint flixio_post_video_valid check (
-  video_slot is null or (video_slot between 1 and 3 and spark_id is null and parent_id is null and story is null)
+  (video_slot is null and video_request_id is null) or (video_slot is not null and video_slot between 1 and 3 and video_request_id is not null and spark_id is null and parent_id is null and story is null)
 );
 alter table public.flixio_posts drop constraint flixio_posts_body_check;
 alter table public.flixio_posts add constraint flixio_posts_body_check check (
   char_length(body)<=2000 and (char_length(btrim(body))>0 or video_slot is not null)
 );
+create unique index flixio_post_video_request_idx on public.flixio_posts(author_id,video_request_id) where video_request_id is not null;
 create unique index flixio_post_video_slot_idx on public.flixio_posts(author_id,video_slot) where video_slot is not null;
 create unique index flixio_post_video_path_idx on public.flixio_posts(media_path) where media_path is not null;
-grant insert(video_slot) on public.flixio_posts to authenticated;
+grant insert(video_slot,video_request_id) on public.flixio_posts to authenticated;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values ('flixio-post-videos','flixio-post-videos',false,8388608,array['video/mp4','video/webm']);
 create policy post_video_insert on storage.objects for insert to authenticated with check (
