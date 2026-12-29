@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowRight,Check,ChevronRight,Copy,Download,GitBranch,LockKeyhole,Share2,Split,UsersRound} from 'lucide-react'
+import type {CSSProperties} from 'react'
+import {ArrowLeft,ArrowRight,Check,ChevronRight,Copy,Download,LockKeyhole,Share2,Split,UsersRound} from 'lucide-react'
 import type {Story} from './unfold'
 import {crewLink,isHosted,pathCodes} from './split-protocol'
 import type {CrewInvite,CrewSize,PathCode} from './split-protocol'
@@ -24,23 +25,47 @@ function CrewShare({story,size,routes}:{story:Story;size:CrewSize;routes:PathCod
   <small>Nothing is sent automatically. Links carry fictional outcome indicators, not names or proof of identity. They can be forwarded or edited; no live room or vote verification.</small>
  </section>
 }
-function CrewReveal({story,routes}:{story:Story;routes:PathCode[]}){
+function CrewPrediction({story,size,guess,onGuess,onReveal,relay}:{story:Story;size:CrewSize;guess:number|null;onGuess:(n:number|null)=>void;onReveal:()=>void;relay:boolean}){
+ return <section className="crew-prediction" aria-label="Before the reveal">
+  <div className="crew-sealed-orbit" aria-hidden="true">{Array.from({length:size},(_,i)=><span key={i} style={{'--seat':i} as CSSProperties}><LockKeyhole size={21}/></span>)}<Split size={26}/></div>
+  <span className="unfold-kicker">{size} ROUTES COLLECTED · {story.title}</span>
+  <h2 tabIndex={-1} data-player-focus>The Crew reveal is ready.</h2>
+  <p>{relay?'Before opening the shared result, make your guess.':'Before you see the endings, make a guess together.'} How many different endings did your crew reach?</p>
+  <div className="crew-guesses" role="group" aria-label="Optional prediction">{Array.from({length:size},(_,i)=>i+1).map(n=><button key={n} aria-pressed={guess===n} onClick={()=>onGuess(guess===n?null:n)}><strong>{n}</strong><small>{n===1?'ending':'endings'}</small></button>)}</div>
+  <button className="primary crew-start" onClick={onReveal}>Reveal crew result <ArrowRight size={18}/></button>
+  <small>{guess===null?'Prediction is optional.':'Guess locked when you reveal.'} The result contains story spoilers. {relay&&"Shared links are not verified votes."}</small>
+ </section>
+}
+function CrewReveal({story,routes,guess}:{story:Story;routes:PathCode[];guess:number|null}){
  const [open,setOpen]=useState<string|null>(null),[status,setStatus]=useState(''),[busy,setBusy]=useState(false)
- const counts=pathCodes.map((p,i)=>({p,i,n:routes.filter(r=>r===p).length})).filter(x=>x.n>0)
- const same=counts.length===1,firstCount=new Set(routes.map(p=>p[0])).size
- async function save(){if(busy)return;setBusy(true);try{await downloadCrewCard(story.title,routes.length,counts.map(x=>x.n));setStatus('Your spoiler-free crew card is ready.')}catch{setStatus('Image unavailable in this browser.')}finally{setBusy(false)}}
+ const counts=pathCodes.map((p,i)=>({p,i,n:routes.filter(r=>r===p).length}))
+ const distinct=counts.filter(x=>x.n>0),same=distinct.length===1,firstCount=new Set(routes.map(p=>p[0])).size
+ async function save(){if(busy)return;setBusy(true);try{await downloadCrewCard(story.title,routes.length,distinct.map(x=>x.n));setStatus('Your spoiler-free crew card is ready.')}catch{setStatus('Image unavailable in this browser.')}finally{setBusy(false)}}
  return <section className="crew-reveal" aria-label="Crew results">
-  <div className="split-result-head"><div className="split-reveal-mark"><Split size={25}/></div><span className="unfold-kicker">CREW REVEAL · {story.title}</span><h2 tabIndex={-1} data-player-focus>{same?'The whole crew agreed.':'One story. '+counts.length+' endings.'}</h2><p>{same?'Everyone followed exactly the same route.':firstCount===1?'Everyone started together, then some chose another ending.':'The crew separated at the very first choice.'}</p></div>
-  <div className="crew-stats"><div><b>{routes.length}</b><small>Routes collected</small></div><div><b>{counts.length} / 4</b><small>Distinct endings</small></div></div>
-  <div className="crew-distribution" aria-label="Ending distribution">
-   {counts.map(({p,i,n})=><div className="crew-outcome" key={p}><button aria-expanded={open===p} onClick={()=>setOpen(open===p?null:p)}><div className="crew-outcome-label"><span className="crew-outcome-dot" style={{background:colors[i]}}/><strong>Ending 0{i+1}</strong><span>{n} {n===1?'route':'routes'}</span><ChevronRight size={18}/></div><div className="crew-bar"><i style={{width:(n/routes.length*100)+'%',background:colors[i]}}/></div></button>{open===p&&<div className="crew-outcome-detail"><strong>{choiceText(story,p)}</strong><p>{outcome(story,p)}</p></div>}</div>)}
+  <div className="split-result-head crew-result-title"><div className="split-reveal-mark"><Split size={25}/></div><span className="unfold-kicker">CREW REVEAL · {story.title}</span><h2 tabIndex={-1} data-player-focus>{same?'The whole crew agreed.':'One story. '+distinct.length+' endings.'}</h2><p>{same?'Everyone followed exactly the same route.':firstCount===1?'Everyone started together, then some chose another ending.':'The crew separated at the very first choice.'}</p></div>
+  {guess!==null&&<div className="crew-prediction-result"><div><span className="unfold-kicker">YOUR GUESS</span><b>{guess}</b></div><span className="crew-versus">→</span><div><span className="unfold-kicker">ACTUAL ENDINGS</span><b>{distinct.length}</b></div><strong>{guess===distinct.length?'Spot on.':guess<distinct.length?'More divided than you thought.':'More in sync than you thought.'}</strong></div>}
+  <div className="crew-map" aria-label="Story path map">
+   <div className="crew-map-heading"><span className="unfold-kicker">THE SPLIT MAP</span><p>See exactly where your crew's choices diverged. Tap an explored ending to read it.</p></div>
+   <div className="crew-map-root"><span><UsersRound size={17}/></span><strong>One story · {routes.length} players</strong></div>
+   <div className="crew-map-fork" aria-hidden="true"/>
+   <div className="crew-map-branches">{([0,1] as const).map(branch=>{
+    const items=counts.slice(branch*2,branch*2+2),total=items.reduce((sum,x)=>sum+x.n,0)
+    return <div className={'crew-map-branch'+(!total?' unchosen':'')} key={branch}>
+     <div className="crew-map-choice"><span className="unfold-kicker">CHOICE {branch===0?'A':'B'} · {total}/{routes.length}</span><strong>{story.beats[1+branch]}</strong><div className="crew-map-seats" aria-label={total+' players'}>{routes.map((path,index)=>path[0]===String(branch)?<span key={index}>P{index+1}</span>:null)}</div></div>
+     <div className="crew-map-stem" aria-hidden="true"/>
+     <div className="crew-distribution" aria-label={'Endings after choice '+(branch===0?'A':'B')}>{items.map(({p,i,n})=><div className={'crew-outcome'+(!n?' unchosen':'')} key={p}>
+      {n?<><button aria-label={'Ending 0'+(i+1)+' '+n+' '+(n===1?'route':'routes')} aria-expanded={open===p} onClick={()=>setOpen(open===p?null:p)}><div className="crew-outcome-label"><span className="crew-outcome-dot" style={{background:colors[i]}}/><strong>Ending 0{i+1}</strong><span>{n} {n===1?'route':'routes'}</span><ChevronRight size={18}/></div><span className="crew-second-choice">{story.beats[(branch===0?4:9)+Number(p[1])]}</span><div className="crew-bar"><i style={{width:(n/routes.length*100)+'%',background:colors[i]}}/></div><div className="crew-map-seats">{routes.map((path,index)=>path===p?<span key={index}>P{index+1}</span>:null)}</div></button>{open===p&&<div className="crew-outcome-detail"><strong>{choiceText(story,p)}</strong><p>{outcome(story,p)}</p></div>}</>:<div className="crew-map-unseen"><span>Ending 0{i+1}</span><small>Not explored</small><LockKeyhole size={14}/></div>}
+     </div>)}</div>
+    </div>
+   })}</div>
   </div>
-  <div className="crew-discussion"><span className="unfold-kicker">CHAT AFTER THE REVEAL</span><strong>{same?'What made everyone choose the same route?':'Who would change their mind after seeing the other endings?'}</strong><p>Tap an ending to see the choices. There is no winning or losing route.</p></div>
+  <div className="crew-discussion"><span className="unfold-kicker">CHAT AFTER THE REVEAL</span><strong>{same?'What made everyone choose the same route?':firstCount===1?'You began together. What made you split at the second choice?':'Which first choice would you defend to your friends?'}</strong><p>There is no winning or losing route. Try the unexplored endings in your next round.</p></div>
   <div className="split-card-export"><div><strong>Keep your crew result.</strong><small>Save a card without spoiling the choices.</small></div><button className="outline" disabled={busy} onClick={()=>void save()}><Download size={17}/> {busy?'Preparing…':'Save crew card'}</button></div>{status&&<p role="status" className="split-disclaimer">{status}</p>}
  </section>
 }
 export function CrewGame({story,initial,onBack,onRestart,onFinish}:{story:Story;initial:CrewInvite|null;onBack:()=>void;onRestart:()=>void;onFinish:(id:string,path:string)=>void}){
  const [size,setSize]=useState<CrewSize>(initial?.size||3),[mode,setMode]=useState<'local'|'relay'>(initial?'relay':'local'),[stage,setStage]=useState<Stage>(initial?(initial.complete?'gate':'play'):'setup'),[routes,setRoutes]=useState<PathCode[]>(initial?.routes||[]),[route,setRoute]=useState<number[]>([])
+ const [guess,setGuess]=useState<number|null>(null)
  const section=useRef<HTMLElement>(null)
  const online=story.sample&&isHosted()
  const scene=route.length===0?0:route[0]===0?3:8
@@ -52,7 +77,7 @@ export function CrewGame({story,initial,onBack,onRestart,onFinish}:{story:Story;
   if(next.length===1){setRoute(next);return}
   const path=next.join('') as PathCode,newRoutes=[...routes,path]
   onFinish(story.id,path);setRoutes(newRoutes);setRoute([])
-  setStage(newRoutes.length===size?'reveal':mode==='relay'?'pass':'handoff')
+  setStage(newRoutes.length===size?'gate':mode==='relay'?'pass':'handoff')
  }
  return <section className="unfold-player crew-player" ref={section} aria-label="Split Crew">
   <div className="unfold-player-top"><button className="unfold-plain" onClick={onBack}><ArrowLeft size={18}/> All drops</button><span><UsersRound size={17}/> FLIXIO CREW</span></div>
@@ -62,8 +87,8 @@ export function CrewGame({story,initial,onBack,onRestart,onFinish}:{story:Story;
    {stage==='play'&&<><div className="play-mode"><span><span className="status-dot"/> PLAYER {routes.length+1} OF {size}</span><span><LockKeyhole size={14}/> Earlier routes hidden</span></div><div className="unfold-progress" aria-label={`${route.length} of 2 decisions`}>{[0,1].map(i=><i key={i} className={i<route.length?'filled':i===route.length?'active':''}/>)}</div><div className="unfold-scene crew-scene" style={story.image?{backgroundImage:`linear-gradient(0deg,#101014 1%,#101014e8 40%,#10101444),url("${story.image}")`}:undefined}><div className="scene-top"><span className="unfold-tag">CREW · {story.topic}</span><span className="scene-number">0{route.length+1}</span></div><div className="scene-text" key={scene}><p className="unfold-kicker">{route.length?'THE STORY CHANGES':'MAKE YOUR OWN CHOICE'}</p><h2 tabIndex={-1} data-player-focus>{story.title}</h2><p>{story.beats[scene]}</p></div></div><div className="unfold-choices"><div className="choice-prompt"><p>WHAT DO YOU DO?</p><span>Two choices each</span></div>{options.map((i,n)=><button key={i} onClick={()=>pick(n)}><span className="choice-letter">{n===0?'A':'B'}</span><strong>{story.beats[i]}</strong><ArrowRight size={18}/></button>)}</div></>}
    {stage==='handoff'&&<div className="split-handoff"><div className="split-orbit"><LockKeyhole size={30}/></div><span className="unfold-kicker">{routes.length} OF {size} ROUTES COLLECTED</span><h2 tabIndex={-1} data-player-focus>Pass the screen.</h2><p>Player {routes.length}'s choices are hidden. Pass the device to player {routes.length+1}.</p><button className="primary" onClick={()=>setStage('play')}>Player {routes.length+1}, start <ArrowRight size={17}/></button><small>The endings stay hidden until the entire crew finishes.</small></div>}
    {stage==='pass'&&<div className="crew-pass"><div className="split-handoff"><div className="split-orbit"><LockKeyhole size={30}/></div><span className="unfold-kicker">{routes.length} OF {size} ROUTES COLLECTED</span><h2 tabIndex={-1} data-player-focus>Your turn is sealed.</h2><p>Send the next-turn link to one friend. The final player can return the completed reveal to the group.</p></div>{online&&<CrewShare story={story} size={size} routes={routes}/>}</div>}
-   {stage==='gate'&&<div className="split-handoff"><div className="split-orbit"><Split size={31}/></div><span className="unfold-kicker">{size} ROUTES COLLECTED · {story.title}</span><h2 tabIndex={-1} data-player-focus>The Crew reveal is ready.</h2><p>Open the shared result to see how the story split across the group. This will reveal endings.</p><button className="primary" onClick={()=>setStage('reveal')}>Reveal crew result <ArrowRight size={18}/></button><small>The link contains outcome indicators, not verified votes.</small></div>}
-   {stage==='reveal'&&<><CrewReveal story={story} routes={routes}/>{online&&<CrewShare story={story} size={size} routes={routes}/>}<button className="primary crew-start" onClick={onRestart}><UsersRound size={18}/> Start another Crew</button></>}
+   {stage==='gate'&&<CrewPrediction story={story} size={size} guess={guess} onGuess={setGuess} onReveal={()=>setStage('reveal')} relay={mode==='relay'}/>}
+   {stage==='reveal'&&<><CrewReveal story={story} routes={routes} guess={guess}/>{online&&<CrewShare story={story} size={size} routes={routes}/>}<button className="primary crew-start" onClick={onRestart}><UsersRound size={18}/> Start another Crew</button></>}
   </>}
  </section>
 }
