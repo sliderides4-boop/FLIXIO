@@ -1,5 +1,6 @@
 """Closed-preview UI regression: mock Auth/Data API; no real credentials or users."""
 import os,json,time,base64
+from urllib.parse import urlparse,parse_qs
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 BASE=os.environ.get("FLIXIO_TEST_URL","http://127.0.0.1:4176")
@@ -105,7 +106,7 @@ with sync_playwright() as p:
     VIDEO_A="00000000-0000-4000-8000-000000000011"
     VIDEO_B="00000000-0000-4000-8000-000000000012"
     VIDEO_MINE="00000000-0000-4000-8000-000000000013"
-    vid_entries=[{"id":VIDEO_A,"author_id":SPARK_PARENT,"title":"Solar city","creation_mode":"ai","status":"approved","vote_count":0,"media_path":SPARK_PARENT+"/zim-2040","created_at":"2026-12-29T10:00:00Z"},{"id":VIDEO_B,"author_id":SPARK_CHILD,"title":"Future nature","creation_mode":"original","status":"approved","vote_count":0,"media_path":SPARK_CHILD+"/zim-2040","created_at":"2026-12-29T10:01:00Z"}]
+    vid_entries=[{"challenge_id":"zim-2040","id":VIDEO_A,"author_id":SPARK_PARENT,"title":"Solar city","creation_mode":"ai","status":"approved","vote_count":0,"media_path":SPARK_PARENT+"/zim-2040","created_at":"2026-12-29T10:00:00Z"},{"challenge_id":"zim-2040","id":VIDEO_B,"author_id":SPARK_CHILD,"title":"Future nature","creation_mode":"original","status":"approved","vote_count":0,"media_path":SPARK_CHILD+"/zim-2040","created_at":"2026-12-29T10:01:00Z"}]
     ballots=[];uploads=[];cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS"}
     def data_api(route):
         method=route.request.method;url=route.request.url
@@ -117,13 +118,15 @@ with sync_playwright() as p:
                 assert data=={"author_id":UID,"challenge_id":"zim-2040","title":"My short film","creation_mode":"original"}
                 item={**data,"id":VIDEO_MINE,"status":"pending","vote_count":0,"media_path":UID+"/zim-2040","created_at":"2026-12-29T10:02:00Z"}
                 vid_entries.append(item);return route.fulfill(status=201,json=item,headers=cors)
-            return route.fulfill(json=vid_entries,headers=cors)
+            challenge=parse_qs(urlparse(url).query).get("challenge_id",[""])[0].removeprefix("eq.")
+            return route.fulfill(json=[e for e in vid_entries if e["challenge_id"]==challenge],headers=cors)
         if method=="POST":
             assert route.request.post_data_json=={"voter_id":UID,"challenge_id":"zim-2040","entry_id":VIDEO_B}
             assert not ballots
-            ballots.append({"entry_id":VIDEO_B});vid_entries[1]["vote_count"]=1
+            ballots.append({"entry_id":VIDEO_B,"challenge_id":"zim-2040"});vid_entries[1]["vote_count"]=1
             return route.fulfill(status=201,body="",headers=cors)
-        return route.fulfill(json=ballots,headers=cors)
+        challenge=parse_qs(urlparse(url).query).get("challenge_id",[""])[0].removeprefix("eq.")
+        return route.fulfill(json=[b for b in ballots if b["challenge_id"]==challenge],headers=cors)
     page.route("https://demo.supabase.co/rest/v1/flixio_video_*",data_api)
     video_file=Path(__file__).resolve().parents[1]/"public/videos/city-study.webm"
     def storage_api(route):
@@ -157,6 +160,12 @@ with sync_playwright() as p:
     page.get_by_role("button",name="Submit for review").click()
     expect(page.get_by_text("Your film · pending")).to_be_visible()
     assert len(ballots)==1 and len(uploads)==1
+    page.get_by_role("button",name="The Impossible Shot challenge").click()
+    expect(page.get_by_role("heading",name="Waiting for films.")).to_be_visible()
+    expect(page.get_by_role("button",name="Your vote")).to_have_count(0)
+    page.get_by_role("button",name="Zimbabwe 2040 challenge").click()
+    expect(page.get_by_role("button",name="Your vote")).to_be_disabled()
+    expect(page.get_by_text("Your film · pending")).to_be_visible()
     page.get_by_role("button",name="Sign out",exact=True).click()
     expect(page.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
     assert not errors,errors

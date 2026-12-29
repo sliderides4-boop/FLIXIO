@@ -1,4 +1,4 @@
--- Premiere pilot: one entry and one ballot per approved member for a single challenge.
+-- Premiere pilot: one entry and one ballot per approved member for each of three allow-listed challenges.
 -- Apply only after explicit staging approval. No public bucket or paid AI endpoint.
 begin;
 create schema if not exists flixio_private;
@@ -6,7 +6,7 @@ revoke all on schema flixio_private from public, anon, authenticated;
 create table public.flixio_video_entries (
   id uuid primary key default gen_random_uuid(),
   author_id uuid not null references public.flixio_preview_members(user_id) on delete cascade,
-  challenge_id text not null check (challenge_id='zim-2040'),
+  challenge_id text not null check (challenge_id in ('zim-2040','impossible-shot','silent-story')),
   title text not null check (char_length(title) between 1 and 80 and char_length(btrim(title))>0),
   creation_mode text not null check (creation_mode in ('ai','original')),
   media_path text generated always as (author_id::text || '/' || challenge_id) stored,
@@ -19,7 +19,7 @@ create table public.flixio_video_entries (
 create index flixio_video_approved_idx on public.flixio_video_entries(challenge_id,created_at,id) where status='approved';
 create table public.flixio_video_votes (
   voter_id uuid not null references public.flixio_preview_members(user_id) on delete cascade,
-  challenge_id text not null check(challenge_id='zim-2040'),
+  challenge_id text not null check(challenge_id in ('zim-2040','impossible-shot','silent-story')),
   entry_id uuid not null,
   created_at timestamptz not null default now(),
   primary key(voter_id,challenge_id),
@@ -62,7 +62,7 @@ end;
 $$;
 revoke all on function flixio_private.premiere_count_ballot() from public,anon,authenticated;
 create trigger premiere_count_ballot after insert or delete on public.flixio_video_votes for each row execute function flixio_private.premiere_count_ballot();
--- The one fixed object path bounds each pilot member's uploads. No overwrite, no public listing.
+-- One fixed object path per challenge bounds each pilot member to three uploads. No overwrite, no public listing.
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values ('flixio-premiere','flixio-premiere',false,8388608,array['video/mp4','video/webm']);
 create policy premiere_media_insert on storage.objects for insert to authenticated with check (
