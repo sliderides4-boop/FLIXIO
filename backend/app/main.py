@@ -37,7 +37,8 @@ app = FastAPI(title="FLIXIO Closed Preview API", version="0.1.0", docs_url=None,
 
 class PostIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    body: str = Field(min_length=1, max_length=2000)
+    body: str = Field(min_length=0, max_length=2000)
+    has_video: bool = Field(default=False, strict=True)
     topic: Literal["Travel", "Music", "Culture", "Design", "Technology"]
 
     spark_id: Literal["local-lens", "build-zim", "remix-idea"] | None = None
@@ -46,6 +47,10 @@ class PostIn(BaseModel):
 
     @model_validator(mode="after")
     def valid_spark(self):
+        if not self.body and not self.has_video:
+            raise ValueError("Post must contain text or video")
+        if self.has_video and (self.spark_id is not None or self.parent_id is not None or self.story is not None):
+            raise ValueError("Video attachments are only available for regular posts")
         catalog = {"local-lens": "Culture", "build-zim": "Technology", "remix-idea": "Design"}
         if self.spark_id is not None and self.topic != catalog[self.spark_id]:
             raise ValueError("Spark topic does not match its creative brief")
@@ -62,8 +67,6 @@ class PostIn(BaseModel):
     @classmethod
     def non_blank(cls, value):
         value = value.strip()
-        if not value:
-            raise ValueError("Post must contain text")
         return value
 
 @dataclass(frozen=True)
@@ -134,7 +137,7 @@ def health():
 
 @app.get("/api/posts")
 def posts(limit: int = Query(30, ge=1, le=50), offset: int = Query(0, ge=0, le=1000), kind: Literal["community", "story"] | None = None, user: PreviewUser = Depends(current_user)):
-    params = {"select":"id,author_id,body,topic,created_at,status,spark_id,parent_id,story","order":"created_at.desc,id.desc","limit":str(limit),"offset":str(offset)}
+    params = {"select":"id,author_id,body,topic,created_at,status,spark_id,parent_id,story,video_slot,media_path","order":"created_at.desc,id.desc","limit":str(limit),"offset":str(offset)}
     if kind is not None:
         params["story"] = "not.is.null" if kind == "story" else "is.null"
     return request(user.config, user.token, "GET", "/rest/v1/flixio_posts", params=params).json()
@@ -148,8 +151,17 @@ def create_post(post: PostIn, user: PreviewUser = Depends(current_user)):
                     "status":"eq.approved","limit":"1"}).json()
         if not parent:
             raise HTTPException(422, "Choose an approved contribution in the same Spark")
+    payload = {"author_id":user.id, **post.model_dump(mode="json", exclude_none=True, exclude={"has_video"})}
+    if post.has_video:
+        existing = request(user.config, user.token, "GET", "/rest/v1/flixio_posts",
+            params={"select":"video_slot","author_id":f"eq.{user.id}","video_slot":"not.is.null","limit":"3"}).json()
+        used = {row.get("video_slot") for row in existing}
+        slot = next((n for n in (1,2,3) if n not in used),None)
+        if slot is None:
+            raise HTTPException(409, "Three video posts are already reserved. Delete one to free a slot.")
+        payload["video_slot"] = slot
     result = request(user.config, user.token, "POST", "/rest/v1/flixio_posts",
-        json={"author_id":user.id, **post.model_dump(mode="json", exclude_none=True)},
+        json=payload,
         headers={"Prefer":"return=representation"}).json()
     if not isinstance(result, list) or len(result) != 1:
         raise HTTPException(502, "Unexpected preview service response")

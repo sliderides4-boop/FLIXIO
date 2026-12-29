@@ -6,6 +6,7 @@ from playwright.sync_api import sync_playwright, expect
 BASE=os.environ.get("FLIXIO_TEST_URL","http://127.0.0.1:4176")
 UID="00000000-0000-4000-8000-000000000001"
 PID="00000000-0000-4000-8000-000000000002"
+VIDPID="00000000-0000-4000-8000-000000000019"
 SPARK_PARENT="00000000-0000-4000-8000-000000000003"
 SPARK_CHILD="00000000-0000-4000-8000-000000000004"
 def b64(v):return base64.urlsafe_b64encode(json.dumps(v).encode()).decode().rstrip("=")
@@ -34,7 +35,12 @@ with sync_playwright() as p:
         if not allowed[0]:return route.fulfill(status=403,json={"detail":"Closed preview access required"})
         if route.request.method=="POST":
             payload=route.request.post_data_json
-            if "story" in payload:
+            if payload.get("has_video"):
+                assert set(payload)=={"body","topic","has_video"}
+                assert not any(e["id"]==VIDPID for e in entries)
+                post_id=VIDPID
+                payload={"body":payload["body"],"topic":payload["topic"],"media_path":UID+"/"+VIDPID,"video_slot":1}
+            elif "story" in payload:
                 assert set(payload)=={"body","topic","story"} and len(payload["story"])==13
                 post_id="00000000-0000-4000-8000-000000000007"
             elif "spark_id" in payload:
@@ -55,8 +61,9 @@ with sync_playwright() as p:
     def delete(route):
         assert route.request.headers.get("authorization")=="Bearer "+token
         assert route.request.method=="DELETE"
-        entries[:]=[x for x in entries if x["id"]!=PID];route.fulfill(status=204)
+        entries[:]=[x for x in entries if x["id"]!=route.request.url.rsplit("/",1)[-1]];route.fulfill(status=204)
     page.route("**/api/posts/"+PID,delete)
+    page.route("**/api/posts/"+VIDPID,delete)
     page.goto(BASE)
     expect(page.get_by_role("heading",name="Make it. Premiere it.")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -94,6 +101,45 @@ with sync_playwright() as p:
     page.once("dialog",lambda d:d.accept())
     page.get_by_role("button",name="Delete your staging post").click()
     expect(page.get_by_role("heading",name="No posts yet")).to_be_visible()
+    # Regular feed video: reserve once, fail uploading, retry without duplicate, play and delete.
+    post_clip=Path(__file__).resolve().parents[1]/"public/videos/city-study.webm"
+    upload_attempts=[];storage_deleted=[]
+    cors_post={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"GET,POST,DELETE,OPTIONS"}
+    def post_storage(route):
+        method=route.request.method;url=route.request.url
+        if method=="OPTIONS":return route.fulfill(status=204,headers=cors_post)
+        if method=="GET":return route.fulfill(body=post_clip.read_bytes(),content_type="video/webm",headers=cors_post)
+        assert route.request.headers.get("authorization")=="Bearer "+token
+        if method=="DELETE":
+            assert route.request.post_data_json=={"prefixes":[UID+"/"+VIDPID]}
+            storage_deleted.append(True);return route.fulfill(json=[],headers=cors_post)
+        if "/object/sign/" in url:
+            assert route.request.post_data_json=={"expiresIn":300}
+            return route.fulfill(json={"signedURL":"/object/sign/flixio-post-videos/mock?token=demo"},headers=cors_post)
+        assert method=="POST" and "/object/flixio-post-videos/"+UID+"/"+VIDPID in url
+        upload_attempts.append(url)
+        if len(upload_attempts)==1:return route.fulfill(status=400,json={"message":"temporary upload failure","error":"test"},headers=cors_post)
+        return route.fulfill(json={"Key":"flixio-post-videos/"+UID+"/"+VIDPID},headers=cors_post)
+    page.route("https://demo.supabase.co/storage/v1/**/flixio-post-videos**",post_storage)
+    page.get_by_role("textbox",name="Write a staging post").fill("A video post")
+    page.get_by_label("Add video file").set_input_files(post_clip)
+    expect(page.get_by_label("Selected video attachment")).to_be_visible()
+    expect(page.get_by_role("button",name="Submit",exact=True)).to_be_disabled()
+    page.get_by_role("checkbox",name="I have permission to share this video and its audio.").check()
+    page.get_by_role("button",name="Submit",exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("Post reserved")
+    expect(page.get_by_role("button",name="Retry upload")).to_be_visible()
+    page.get_by_role("button",name="Retry upload").click()
+    expect(page.get_by_text("A video post",exact=True)).to_be_visible()
+    expect(page.get_by_text("Submitted for moderation. Only you can see pending posts.")).to_be_visible()
+    assert len(upload_attempts)==2 and len([x for x in entries if x["id"]==VIDPID])==1
+    regular_post=page.locator("article.post").filter(has_text="A video post")
+    regular_post.get_by_role("button",name="Watch video").click()
+    expect(regular_post.get_by_label("Post video",exact=True)).to_be_visible()
+    page.once("dialog",lambda d:d.accept())
+    regular_post.get_by_role("button",name="Delete your staging post").click()
+    expect(page.get_by_text("A video post",exact=True)).to_have_count(0)
+    assert len(storage_deleted)==1
     page.get_by_role("button",name="Sparks",exact=True).click()
     expect(page.get_by_text("Market stories",exact=True)).to_be_visible()
     page.get_by_role("button",name="Build on this",exact=True).click()

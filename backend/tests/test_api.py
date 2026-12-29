@@ -16,6 +16,7 @@ class ApiTests(unittest.TestCase):
         self.member=True
         self.approved_parent=False
         self.verified=True
+        self.video_slots=[]
         self.requests=[]
         def mock(req):
             import json
@@ -28,6 +29,8 @@ class ApiTests(unittest.TestCase):
                 return httpx.Response(200,json=[{"user_id":UID}] if self.member else [])
             if req.method=="GET" and req.url.params.get("status")=="eq.approved":
                 return httpx.Response(200,json=[{"id":POST}] if self.approved_parent else [])
+            if req.method=="GET" and req.url.params.get("video_slot")=="not.is.null":
+                return httpx.Response(200,json=[{"video_slot":n} for n in self.video_slots])
             if req.method=="POST":
                 body=json.loads(req.content)
                 assert body["author_id"]==UID
@@ -72,6 +75,21 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code,201)
         self.assertEqual(response.json()["body"],"hello")
         self.assertEqual(response.json()["status"],"pending")
+        self.assertNotIn("video_slot",response.json())
+
+    def test_video_post_allocates_slot_and_allows_empty_caption(self):
+        self.video_slots=[1,3]
+        r=self.api.post("/api/posts",headers=self.auth,json={"body":"  ","topic":"Culture","has_video":True})
+        self.assertEqual(r.status_code,201)
+        self.assertEqual(r.json()["video_slot"],2)
+        self.assertEqual(r.json()["body"],"")
+        self.assertNotIn("has_video",r.json())
+        self.video_slots=[1,2,3]
+        self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={"body":"","topic":"Culture","has_video":True}).status_code,409)
+
+    def test_video_rejects_client_path_slot_and_mixed_post_types(self):
+        for extra in [{"video_slot":1},{"media_path":"other/path"},{"has_video":"true"},{"has_video":True,"spark_id":"local-lens"},{"has_video":True,"story":["beat"]*13}]:
+            self.assertEqual(self.api.post("/api/posts",headers=self.auth,json={"body":"text","topic":"Culture",**extra}).status_code,422)
 
     def test_spoofed_author_or_status(self):
         for field in ("author_id","status"):

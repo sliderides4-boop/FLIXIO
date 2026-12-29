@@ -1,7 +1,7 @@
 import type {Story} from './unfold'
 import type {SparkId} from './sparks'
 export type Person = {id:string;name:string;handle:string;bio:string;initials:string;color:string}
-export type Post = {id:string;author:string;body:string;topic:string;time:string;likes:number;image?:string;imageAlt?:string;spark_id?:SparkId;parent_id?:string;comments:{id:string;author:string;text:string}[]}
+export type Post = {id:string;author:string;body:string;topic:string;time:string;likes:number;image?:string;imageAlt?:string;videoUrl?:string;spark_id?:SparkId;parent_id?:string;comments:{id:string;author:string;text:string}[]}
 export type State={stories?:Story[];storyProgress?:Record<string,string[]>;posts:Post[];following:string[];liked:string[];saved:string[];hidden:string[];blocked:string[];reports:{post:string;reason:string}[];profile:Person;theme:'dark'|'light'}
 export const people:Person[]=[
  {id:'tari',name:'Tariro M.',handle:'tarimakes',bio:'Design, culture & creative living',initials:'TM',color:'pink'},
@@ -20,7 +20,7 @@ export const initialState:State={
 export const topics=['All','Travel','Music','Culture','Design','Technology']
 export const storageKey='flixio-demo-v1'
 export function loadState():State {
- try {const raw=localStorage.getItem(storageKey); if(raw){const v=JSON.parse(raw);if(v&&['posts','following','liked','saved','hidden','blocked','reports'].every(k=>Array.isArray(v[k]))&&v.profile?.id==='me'&&['dark','light'].includes(v.theme))return v}}catch{/* invalid or unavailable storage */}
+ try {const raw=localStorage.getItem(storageKey); if(raw){const v=JSON.parse(raw);if(v&&['posts','following','liked','saved','hidden','blocked','reports'].every(k=>Array.isArray(v[k]))&&v.profile?.id==='me'&&['dark','light'].includes(v.theme))return {...v,posts:v.posts.filter((p:Post)=>!p.videoUrl)}}}catch{/* invalid or unavailable storage */}
  return structuredClone(initialState)
 }
 export function toggle(items:string[],value:string){return items.includes(value)?items.filter(x=>x!==value):[...items,value]}
