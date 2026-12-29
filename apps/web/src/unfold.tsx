@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 import {downloadSplitCard} from './split-card'
 import {CrewGame} from './crew'
+import {Premiere,PremiereTeaser} from './premiere'
+import type {SupabaseClient} from '@supabase/supabase-js'
 import {pathCodes,inviteTokens,tokenPath,isPath,parseCrewLink} from './split-protocol'
 import type {PathCode,CrewInvite} from './split-protocol'
 import {ArrowLeft,ArrowRight,ArrowUpRight,Check,CirclePlay,Clapperboard,Clock,GitBranch,Plus,RotateCcw,Share2,Trash2,Waypoints,UsersRound,LockKeyhole,Split,Compass,Copy,Download,MessageCircle} from 'lucide-react'
@@ -154,8 +156,9 @@ function StoryEditor({onCancel,onSave,busy,live}:{onCancel:()=>void;onSave:(s:St
   <p className="unfold-note">{live?'New drops are private to you until approved. Every branch is reviewed.':'This is private device-local creation. Nothing is published to the community.'}</p>
  </section>
 }
-export function Unfold({stories,onCreate,onDelete,busy=false,live=false,onOpenFeed,progress,setProgress}:{stories:Story[];onCreate:(s:StoryInput)=>Promise<boolean>|boolean;onDelete?:(id:string)=>void;busy?:boolean;live?:boolean;onOpenFeed:()=>void;progress:Record<string,string[]>;setProgress:(id:string,path:string)=>void}){
+export function Unfold({stories,onCreate,onDelete,busy=false,live=false,onOpenFeed,progress,setProgress,premiereLive}:{stories:Story[];premiereLive?:{client:SupabaseClient;uid:string};onCreate:(s:StoryInput)=>Promise<boolean>|boolean;onDelete?:(id:string)=>void;busy?:boolean;live?:boolean;onOpenFeed:()=>void;progress:Record<string,string[]>;setProgress:(id:string,path:string)=>void}){
  const [selected,setSelected]=useState<string|null>(linkedOriginal),[mode,setMode]=useState<HomeMode>(()=>linkedCrew()?'crew':linkedDuo()?'remote':'solo'),[crew,setCrew]=useState<CrewInvite|null>(linkedCrew),[crewStory,setCrewStory]=useState('after-hours'),[friendPath,setFriendPath]=useState<PathCode|null>(linkedDuo),[receipt,setReceipt]=useState(linkedResult),[round,setRound]=useState(0),[editing,setEditing]=useState(false),[filter,setFilter]=useState('All'),[notice,setNotice]=useState('')
+ const [premiere,setPremiere]=useState(false)
  const catalog=[...originals,...stories.filter(x=>validStory(x.beats))]
  const story=catalog.find(x=>x.id===selected)
  useEffect(()=>{window.scrollTo({top:0,behavior:'instant'})},[selected,editing])
@@ -165,22 +168,24 @@ export function Unfold({stories,onCreate,onDelete,busy=false,live=false,onOpenFe
   const syncLink=()=>{
    const id=linkedOriginal();if(!id||window.location.hash==='#main')return
    const incoming=linkedDuo(),crewIncoming=linkedCrew()
-   setSelected(id);setCrew(crewIncoming);setMode(crewIncoming?'crew':incoming?'remote':'solo');setFriendPath(incoming);setReceipt(linkedResult());setEditing(false);setRound(r=>r+1)
+   setSelected(id);setCrew(crewIncoming);setMode(crewIncoming?'crew':incoming?'remote':'solo');setFriendPath(incoming);setReceipt(linkedResult());setEditing(false);setPremiere(false);setRound(r=>r+1)
   }
   window.addEventListener('hashchange',syncLink)
   return ()=>window.removeEventListener('hashchange',syncLink)
  },[])
  function play(id:string,nextMode:HomeMode='solo'){setSelected(id);setMode(nextMode);setCrew(null);setFriendPath(null);setReceipt(null);if(linkedOriginal()){const u=new URL(window.location.href);u.searchParams.delete('drop');u.hash='';window.history.replaceState(null,'',u)};setRound(r=>r+1)}
  function exit(){setSelected(null);setMode('solo');setCrew(null);setFriendPath(null);setReceipt(null);if(linkedOriginal()){const u=new URL(window.location.href);u.searchParams.delete('drop');u.hash='';window.history.replaceState(null,'',u)}}
+ if(premiere)return <Premiere live={premiereLive} onBack={()=>setPremiere(false)}/>
  if(story&&mode==='crew')return <CrewGame key={story.id+round} story={story} initial={crew} onBack={exit} onRestart={()=>play(story.id,'crew')} onFinish={setProgress}/>
  if(story&&receipt&&story.sample)return <ResultReceipt key={story.id+round} story={story} paths={receipt} onBack={exit} onPlay={()=>play(story.id)}/>
  if(story)return <StoryPlayer key={story.id+round} story={story} mode={mode==='crew'?'solo':mode} friendPath={friendPath} discovered={progress[story.id]||[]} onDuo={()=>play(story.id,'duo')} onBack={exit} onFinish={setProgress}/>
  if(editing)return <StoryEditor busy={busy} live={live} onCancel={()=>setEditing(false)} onSave={async value=>{const ok=await onCreate(value);if(ok){setEditing(false);setNotice(live?'Submitted. Your drop awaits review.':'Your drop is saved on this device.')}return ok}}/>
  const featured=originals[0],shown=catalog.filter(s=>(filter!=='All'||s.id!==featured.id)&&(filter==='All'||s.topic===filter)),count=catalog.filter(s=>progress[s.id]?.length).length
  return <div className="unfold-home">
-  <div className="unfold-heading"><div><span className="unfold-kicker"><span className="unfold-dot"/> FLIXIO / UNFOLD</span><h1>One story<span>.</span><br/>Different minds.</h1><p>Choose your path, challenge a friend, and compare endings. The story changes with you.</p></div><button className="outline unfold-create-top" onClick={()=>setEditing(true)}><Plus size={18}/> Make a drop</button></div>
+  <div className="unfold-heading"><div><span className="unfold-kicker"><span className="unfold-dot"/> FLIXIO / CREATOR CULTURE</span><h1>Make it<span>.</span><br/>Premiere it.</h1><p>Create original films, discover new creators, and have a say in what stands out.</p></div><button className="outline unfold-create-top" onClick={()=>setEditing(true)}><Plus size={18}/> Make a drop</button></div>
+  <PremiereTeaser onOpen={()=>setPremiere(true)}/>
   <div className="unfold-feature"><div className="unfold-feature-art" style={{backgroundImage:`linear-gradient(90deg,#14191dcc 0%,#101419c9 28%,#10141922 95%),linear-gradient(0deg,#0b0c0f 0%,transparent 60%),url("${featured.image}")`}}/><div className="feature-content"><div className="feature-label"><span className="unfold-tag"><Clapperboard size={14}/> FLIXIO ORIGINAL</span><span>Fictional episode</span></div><div className="feature-bottom"><span className="unfold-kicker">MYSTERY / CULTURE</span><h2>{featured.title}</h2><p>2% battery. A mysterious envelope. One choice changes your night.</p><div className="feature-meta"><span><Clock size={14}/> 1 min</span><span><GitBranch size={14}/> {progress[featured.id]?.length?progress[featured.id].length+' / 4 endings found':'4 endings'}</span></div><div className="feature-actions"><button className="primary" onClick={()=>play(featured.id,'duo')}><UsersRound size={19}/> Play together <ArrowRight size={16}/></button><button className="split-hero-action" onClick={()=>play(featured.id)}><CirclePlay size={18}/> Play now</button></div></div></div><span className="feature-index">01 / {String(originals.length).padStart(2,'0')}</span></div>
-  <section className="crew-home"><div className="crew-home-art" aria-hidden="true"><span>01</span><span>02</span><span>03</span><span>04</span><Split size={25}/></div><div><span className="unfold-kicker">NEW · FLIXIO CREW</span><h2>Bring the whole group.</h2><p>Three or four friends, hidden routes, one group reveal. {hosted()?'Pass the screen or relay links across phones.':'Pass this device to each player.'}</p></div><div className="crew-home-actions"><select aria-label="Crew episode" value={catalog.some(s=>s.id===crewStory)?crewStory:featured.id} onChange={e=>setCrewStory(e.target.value)}>{catalog.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select><button className="primary" onClick={()=>play(catalog.some(s=>s.id===crewStory)?crewStory:featured.id,'crew')}><UsersRound size={18}/> Start Crew <ArrowRight size={16}/></button></div></section>
+  <section className="crew-home"><div className="crew-home-art" aria-hidden="true"><span>01</span><span>02</span><span>03</span><span>04</span><Split size={25}/></div><div><span className="unfold-kicker">OTHER PLAY MODES · STORY SPLIT</span><h2>Try a branching story.</h2><p>Three or four friends, hidden routes, one group reveal. {hosted()?'Pass the screen or relay links across phones.':'Pass this device to each player.'}</p></div><div className="crew-home-actions"><select aria-label="Crew episode" value={catalog.some(s=>s.id===crewStory)?crewStory:featured.id} onChange={e=>setCrewStory(e.target.value)}>{catalog.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select><button className="primary" onClick={()=>play(catalog.some(s=>s.id===crewStory)?crewStory:featured.id,'crew')}><UsersRound size={18}/> Start Crew <ArrowRight size={16}/></button></div></section>
   <div className="unfold-strip"><div><strong>Your ending collection</strong><span>Find the unexpected.</span></div><div className="unfold-metric"><span><Compass size={19}/></span><div><b>{count} played</b><small>{live?'This session':'On this device'}</small></div></div></div>
   <div className="unfold-section-head"><div><span className="unfold-kicker">THE DROP LIBRARY</span><h2>What will you choose?</h2></div><span>{catalog.length} episodes</span></div>
   <div className="unfold-filters" aria-label="Filter interactive stories">{['All',...genres].map(g=><button key={g} aria-pressed={filter===g} onClick={()=>setFilter(g)} className={filter===g?'active':''}>{g}</button>)}</div>

@@ -57,7 +57,7 @@ with sync_playwright() as p:
         entries[:]=[x for x in entries if x["id"]!=PID];route.fulfill(status=204)
     page.route("**/api/posts/"+PID,delete)
     page.goto(BASE)
-    expect(page.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
+    expect(page.get_by_role("heading",name="Make it. Premiere it.")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         page.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-welcome-mobile.png"),full_page=True)
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("This account has not been approved for the closed preview.")).to_be_visible()
     allowed[0]=True
     page.get_by_role("button",name="Retry access").click()
-    expect(page.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
+    expect(page.get_by_role("heading",name="Make it. Premiere it.")).to_be_visible()
     page.get_by_role("button",name="Make a drop").click()
     page.get_by_role("textbox",name="Story title").fill("Connected drop")
     for field in ["Opening scene","First choice A","First choice B"]:
@@ -101,6 +101,62 @@ with sync_playwright() as p:
     expect(page.get_by_text("A new market perspective",exact=True)).to_be_visible()
     expect(page.get_by_text("pending",exact=True)).to_be_visible()
     expect(page.get_by_role("button",name="Build on this",exact=True)).to_have_count(1)
+    # Signed-in Premiere uses the real Supabase request shapes; no actual account/storage writes.
+    VIDEO_A="00000000-0000-4000-8000-000000000011"
+    VIDEO_B="00000000-0000-4000-8000-000000000012"
+    VIDEO_MINE="00000000-0000-4000-8000-000000000013"
+    vid_entries=[{"id":VIDEO_A,"author_id":SPARK_PARENT,"title":"Solar city","creation_mode":"ai","status":"approved","vote_count":0,"media_path":SPARK_PARENT+"/zim-2040","created_at":"2026-12-29T10:00:00Z"},{"id":VIDEO_B,"author_id":SPARK_CHILD,"title":"Future nature","creation_mode":"original","status":"approved","vote_count":0,"media_path":SPARK_CHILD+"/zim-2040","created_at":"2026-12-29T10:01:00Z"}]
+    ballots=[];uploads=[];cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS"}
+    def data_api(route):
+        method=route.request.method;url=route.request.url
+        if method=="OPTIONS": return route.fulfill(status=204,headers=cors)
+        assert route.request.headers.get("authorization")=="Bearer "+token
+        if "flixio_video_entries" in url:
+            if method=="POST":
+                data=route.request.post_data_json
+                assert data=={"author_id":UID,"challenge_id":"zim-2040","title":"My short film","creation_mode":"original"}
+                item={**data,"id":VIDEO_MINE,"status":"pending","vote_count":0,"media_path":UID+"/zim-2040","created_at":"2026-12-29T10:02:00Z"}
+                vid_entries.append(item);return route.fulfill(status=201,json=item,headers=cors)
+            return route.fulfill(json=vid_entries,headers=cors)
+        if method=="POST":
+            assert route.request.post_data_json=={"voter_id":UID,"challenge_id":"zim-2040","entry_id":VIDEO_B}
+            assert not ballots
+            ballots.append({"entry_id":VIDEO_B});vid_entries[1]["vote_count"]=1
+            return route.fulfill(status=201,body="",headers=cors)
+        return route.fulfill(json=ballots,headers=cors)
+    page.route("https://demo.supabase.co/rest/v1/flixio_video_*",data_api)
+    video_file=Path(__file__).resolve().parents[1]/"public/videos/city-study.webm"
+    def storage_api(route):
+        method=route.request.method;url=route.request.url
+        if method=="OPTIONS":return route.fulfill(status=204,headers=cors)
+        if "/object/sign/" in url and method=="POST":
+            assert route.request.headers.get("authorization")=="Bearer "+token
+            assert route.request.post_data_json=={"expiresIn":300}
+            return route.fulfill(json={"signedURL":"/object/sign/flixio-premiere/mock?token=demo"},headers=cors)
+        if method=="GET":return route.fulfill(body=video_file.read_bytes(),content_type="video/webm",headers=cors)
+        assert method=="POST" and "/object/flixio-premiere/"+UID+"/zim-2040" in url
+        assert route.request.headers.get("authorization")=="Bearer "+token
+        uploads.append(url)
+        route.fulfill(status=200,json={"Key":"flixio-premiere/"+UID+"/zim-2040"},headers=cors)
+    page.route("https://demo.supabase.co/storage/v1/**",storage_api)
+    page.get_by_role("button",name="Unfold",exact=True).click()
+    page.get_by_role("button",name="Enter Premiere").click()
+    expect(page.get_by_role("heading",name="Solar city")).to_be_visible()
+    page.get_by_role("button",name="Watch video").first.click()
+    expect(page.get_by_label("Solar city video")).to_be_visible()
+    page.get_by_role("button",name="Vote for this").last.click()
+    page.get_by_role("button",name="Confirm ballot").click()
+    expect(page.get_by_text("Current leader: Future nature")).to_be_visible()
+    expect(page.get_by_role("button",name="Your vote")).to_be_disabled()
+    page.get_by_role("button",name="Create a film").click()
+    page.get_by_role("button",name="Make it yourself").click()
+    page.get_by_role("textbox",name="Film title").fill("My short film")
+    page.get_by_label("Choose video from device").set_input_files(video_file)
+    expect(page.get_by_label("Your video preview")).to_be_visible()
+    page.get_by_role("checkbox").check()
+    page.get_by_role("button",name="Submit for review").click()
+    expect(page.get_by_text("Your film · pending")).to_be_visible()
+    assert len(ballots)==1 and len(uploads)==1
     page.get_by_role("button",name="Sign out",exact=True).click()
     expect(page.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
     assert not errors,errors

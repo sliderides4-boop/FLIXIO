@@ -13,7 +13,7 @@ with sync_playwright() as p:
     page.on("pageerror",lambda error:errors.append(str(error)))
     page.on("request",lambda request:requests.append(request.url))
     page.goto(Path(sys.argv[1]).resolve().as_uri())
-    expect(page.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
+    expect(page.get_by_role("heading",name="Make it. Premiere it.")).to_be_visible()
     page.get_by_role("button",name="Play together",exact=True).click()
     page.get_by_role("button",name="A Follow the clue").click()
     page.get_by_role("button",name="A Ask at the cafe").click()
@@ -41,7 +41,7 @@ with sync_playwright() as p:
     # Keyboard-only laptop path through handoff and compare; focus should remain in player.
     keyboard=browser.new_page(viewport={"width":1440,"height":900},offline=True)
     keyboard.goto(Path(sys.argv[1]).resolve().as_uri())
-    expect(keyboard.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
+    expect(keyboard.get_by_role("heading",name="Make it. Premiere it.")).to_be_visible()
     def tab_to(text,max_tabs):
         for _ in range(max_tabs+1):
             if keyboard.evaluate("document.activeElement.innerText.trim()")==text:return

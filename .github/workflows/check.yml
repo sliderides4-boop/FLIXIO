@@ -41,6 +41,7 @@ jobs:
           python scripts/export_preview.py /tmp/flixio-offline.html
           python tests/offline.py /tmp/flixio-offline.html
           python tests/crew.py /tmp/flixio-offline.html
+          python tests/premiere.py /tmp/flixio-offline.html
       - uses: actions/upload-artifact@v4
         with:
           name: flixio-web-design-preview

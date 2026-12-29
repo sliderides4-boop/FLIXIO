@@ -11,7 +11,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(BASE)
     page.get_by_role("button",name="Explore local design preview").click()
-    expect(page.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
+    expect(page.get_by_role("heading",name="Make it. Premiere it.")).to_be_visible()
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         page.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "unfold-desktop.png"),animations="disabled",full_page=True)
     page.get_by_role("button",name="Play now").click()
@@ -121,7 +121,7 @@ with sync_playwright() as p:
     mobile = browser.new_page(viewport={"width":390,"height":844},is_mobile=True,device_scale_factor=1,has_touch=True)
     mobile.goto(BASE)
     mobile.get_by_role("button",name="Explore local design preview").click()
-    expect(mobile.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
+    expect(mobile.get_by_role("heading",name="Make it. Premiere it.")).to_be_visible()
     assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Mobile horizontal overflow"
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         mobile.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "flixio-mobile.png"))
@@ -268,7 +268,7 @@ with sync_playwright() as p:
     expect(invalid.get_by_text("SOLO PLAY",exact=True)).to_be_visible()
     invalid.goto(BASE+"/?drop=unknown#result=amber.jade")
     invalid.get_by_role("button",name="Explore local design preview").click()
-    expect(invalid.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
+    expect(invalid.get_by_role("heading",name="Make it. Premiere it.")).to_be_visible()
     # New creator dilemma has two decisions and genuinely divergent outcomes.
     invalid.get_by_role("button",name="Play The last slot",exact=True).click()
     invalid.get_by_role("button",name="B Ask for a minute to try the rough cut").click()

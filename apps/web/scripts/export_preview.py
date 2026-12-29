@@ -23,6 +23,8 @@ css = css_path.read_text()
 css = re.sub(r'url\((\./[^)]+)\)', lambda m: 'url(' + data(css_path.parent / m[1]) + ')', css)
 for file in (root / 'public' / 'images').glob('*.jpg'):
     js = js.replace('images/' + file.name, data(file))
+for file in (root / 'public' / 'videos').glob('*.webm'):
+    js = js.replace('videos/' + file.name, data(file))
 mark = data(root / 'public' / 'mark.svg')
 js = js.replace('mark.svg', mark)
 html = html.replace('./mark.svg', mark).replace(entry[0], '<script type="module">' + js.replace('</script', '<\\/script') + '</script>').replace(style[0], '<style>' + css + '</style>')
