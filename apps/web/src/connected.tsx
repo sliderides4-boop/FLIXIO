@@ -11,7 +11,7 @@ function verifiedConfig(value:unknown):value is Config {
 export function ConnectedWorkspace({demo}:{demo:(onSwitch:()=>void,label:string)=>ReactNode}){
  const offline=window.location.protocol==='file:'
  const [config,setConfig]=useState<Config|null|undefined>(undefined),[mode,setMode]=useState<'live'|'demo'>(()=>offline||linkedOriginal()?'demo':'live'),[attempt,setAttempt]=useState(0)
- useEffect(()=>{if(offline)return;let active=true;const c=new AbortController();const timeout=setTimeout(()=>{c.abort();if(active)setConfig(null)},8000);fetch('/api/public-config',{signal:c.signal,cache:'no-store'}).then(async r=>r.ok?r.json():null).then(v=>{if(active)setConfig(verifiedConfig(v)?v:null)}).catch(()=>{if(active)setConfig(null)}).finally(()=>clearTimeout(timeout));return()=>{active=false;clearTimeout(timeout);c.abort()}},[attempt,offline])
+ useEffect(()=>{if(offline||mode!=='live')return;let active=true;const c=new AbortController();const timeout=setTimeout(()=>{c.abort();if(active)setConfig(null)},8000);fetch('/api/public-config',{signal:c.signal,cache:'no-store'}).then(async r=>r.ok?r.json():null).then(v=>{if(active)setConfig(verifiedConfig(v)?v:null)}).catch(()=>{if(active)setConfig(null)}).finally(()=>clearTimeout(timeout));return()=>{active=false;clearTimeout(timeout);c.abort()}},[attempt,offline,mode])
  if(offline)return <>{demo(()=>{},'')}</>
  if(mode==='demo')return <>{demo(()=>{setMode('live');if(config===null){setConfig(undefined);setAttempt(a=>a+1)}},config===null?'Retry connected staging':'Return to connected staging')}</>
  if(config===undefined)return <div className="connect-loading" role="status"><img src="mark.svg" alt="FLIXIO"/><span>Opening FLIXIO…</span></div>

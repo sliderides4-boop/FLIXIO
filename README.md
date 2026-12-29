@@ -133,3 +133,5 @@ The next preview prioritizes creator-made branching episodes, with no-cost ficti
 
 ### FLIXIO Split
 Open an interactive original and choose **Play together** to compare two independent players' endings on one screen. For built-in originals on the hosted app, a finished route can be shared as a Split invitation using the mobile share sheet (where supported) or a copied link. The recipient plays first and then sees the comparison. Private user content is never included in these public links. No new service or paid dependency is needed. To produce a standalone offline local-play preview after building, run `python apps/web/scripts/export_preview.py /tmp/flixio-preview.html`; offline play and authoring work without network access, and hosted-only invitations are hidden.
+
+Split participants can also save a spoiler-free result image offline. A recipient of a hosted built-in invite may explicitly share an editable receipt back, with an invitation-free comparison link and spoiler gate. The link does not authenticate either player and cannot expose private creator content. No result messages are sent automatically.

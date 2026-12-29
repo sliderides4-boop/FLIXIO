@@ -191,7 +191,10 @@ with sync_playwright() as p:
     assert link==BASE+"/?drop=after-hours#duo=amber",link
     # Exact fallback URL opens on an independent signed-out device; first path hidden until completion.
     friend=browser.new_page(viewport={"width":320,"height":740},is_mobile=True,has_touch=True)
+    requests=[]
+    friend.on("request",lambda req:requests.append(req.url))
     friend.goto(link)
+    expect(friend.get_by_role("navigation",name="Mobile navigation")).to_be_hidden()
     expect(friend.get_by_text("Friend's route hidden until reveal")).to_be_visible()
     expect(friend.get_by_text("Follow the clue → Ask at the cafe",exact=True)).to_have_count(0)
     friend.get_by_role("button",name="B Catch the bus").click()
@@ -199,6 +202,26 @@ with sync_playwright() as p:
     expect(friend.get_by_role("heading",name="Two minds. Two endings.")).to_be_visible()
     expect(friend.get_by_text("Follow the clue → Ask at the cafe",exact=True)).to_be_visible()
     assert friend.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not any("/api/public-config" in url for url in requests), requests
+    # Recipient intentionally shares editable, spoiler-free result back to original sender.
+    friend.get_by_label("Your message").fill("That was unexpected. Tell me why!")
+    friend.evaluate("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {writeText: () => Promise.reject(new Error('denied'))} })")
+    friend.get_by_role("button",name="Copy result link").click()
+    receipt=friend.get_by_role("textbox",name="Copyable result message").input_value()
+    assert receipt=="That was unexpected. Tell me why! "+BASE+"/?drop=after-hours#result=amber.indigo",receipt
+    inviter=browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+    inviter.goto(receipt.split(" ")[-1])
+    expect(inviter.get_by_role("heading",name="A Split result is here.")).to_be_visible()
+    expect(inviter.get_by_text("Follow the clue → Ask at the cafe",exact=True)).to_have_count(0)
+    inviter.get_by_role("button",name="Reveal shared result").click()
+    expect(inviter.get_by_role("heading",name="Two minds. Two endings.")).to_be_visible()
+    expect(inviter.get_by_text("Follow the clue → Ask at the cafe",exact=True)).to_be_visible()
+    expect(inviter.get_by_text("Catch the bus → Ask about the melody",exact=True)).to_be_visible()
+    assert inviter.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if os.getenv("FLIXIO_SCREENSHOT_DIR"):
+        inviter.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "split-received.png"),animations="disabled")
+    inviter.get_by_role("button",name="All drops").click()
+    assert "#" not in inviter.url and "drop=" not in inviter.url
     if os.getenv("FLIXIO_SCREENSHOT_DIR"):
         friend.screenshot(path=str(Path(os.environ["FLIXIO_SCREENSHOT_DIR"]) / "split-invite-320.png"),full_page=True,animations="disabled")
     # Validate actual copied payload in a fresh desktop browser and replay exact URL.
@@ -216,16 +239,41 @@ with sync_playwright() as p:
     actual=copied.split(" ")[-1]
     assert actual==BASE+"/?drop=one-take#duo=coral",actual
     assert "Invite a collaborator" not in copied
-    second=browser.new_page()
+    second=context.new_page()
+    second.add_init_script("Object.defineProperty(navigator, 'share', {configurable:true,value:async function(data){window.__splitResultShare=data}})")
     second.goto(actual)
     second.get_by_role("button",name="B Play the raw idea").click()
     second.get_by_role("button",name="B Invite a collaborator").click()
     expect(second.get_by_role("heading",name="Same wavelength.")).to_be_visible()
+    second.get_by_role("button",name="Share result").click()
+    assert second.evaluate("window.__splitResultShare.url")==BASE+"/?drop=one-take#result=coral.coral"
+    second.get_by_role("button",name="Copy result link").click()
+    expect(second.get_by_role("status").filter(has_text="Result copied")).to_be_visible()
+    matches=second.evaluate("navigator.clipboard.readText()")
+    assert matches.endswith(BASE+"/?drop=one-take#result=coral.coral")
+    exact=browser.new_page()
+    exact.goto(matches.split(" ")[-1])
+    exact.get_by_role("button",name="Reveal shared result").click()
+    expect(exact.get_by_role("heading",name="Same wavelength.")).to_be_visible()
+    exact.goto(BASE+"/?drop=one-take#result=amber.jade")
+    exact.get_by_role("button",name="Reveal shared result").click()
+    expect(exact.get_by_text("Same first choice",exact=True)).to_be_visible()
+    expect(exact.get_by_text("Different endings",exact=True)).to_be_visible()
     second.get_by_role("button",name="All drops").click()
     assert "#" not in second.url and "drop=" not in second.url
     invalid=browser.new_page()
     invalid.goto(BASE+"/?drop=one-take#duo=invalid")
     expect(invalid.get_by_text("SOLO PLAY",exact=True)).to_be_visible()
+    invalid.goto(BASE+"/?drop=one-take#result=amber.invalid")
+    expect(invalid.get_by_text("SOLO PLAY",exact=True)).to_be_visible()
+    invalid.goto(BASE+"/?drop=unknown#result=amber.jade")
+    invalid.get_by_role("button",name="Explore local design preview").click()
+    expect(invalid.get_by_role("heading",name="One story. Different minds.")).to_be_visible()
+    # New creator dilemma has two decisions and genuinely divergent outcomes.
+    invalid.get_by_role("button",name="Play The last slot",exact=True).click()
+    invalid.get_by_role("button",name="B Ask for a minute to try the rough cut").click()
+    invalid.get_by_role("button",name="B Give up the slot and finish it together").click()
+    expect(invalid.get_by_text("You pass on the slot.",exact=False)).to_be_visible()
     assert not errors,errors
     browser.close()
 print("Desktop and mobile browser regression passed")
