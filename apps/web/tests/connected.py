@@ -130,8 +130,8 @@ with sync_playwright() as p:
     expect(page.get_by_role("alert")).to_contain_text("Post reserved")
     expect(page.get_by_role("button",name="Retry upload")).to_be_visible()
     page.get_by_role("button",name="Retry upload").click()
-    expect(page.get_by_text("A video post",exact=True)).to_be_visible()
     expect(page.get_by_text("Submitted for moderation. Only you can see pending posts.")).to_be_visible()
+    expect(page.locator("article.post").get_by_text("A video post",exact=True)).to_be_visible()
     assert len(upload_attempts)==2 and len([x for x in entries if x["id"]==VIDPID])==1
     regular_post=page.locator("article.post").filter(has_text="A video post")
     regular_post.get_by_role("button",name="Watch video").click()
