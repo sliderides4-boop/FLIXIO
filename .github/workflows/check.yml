@@ -38,6 +38,7 @@ jobs:
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:4176/ >/dev/null && break; sleep 1; done
           python tests/browser.py
           python tests/connected.py
+          python tests/registration.py
           python scripts/export_preview.py /tmp/flixio-offline.html
           python tests/offline.py /tmp/flixio-offline.html
           python tests/crew.py /tmp/flixio-offline.html
